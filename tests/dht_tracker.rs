@@ -231,5 +231,18 @@ fn test_client_version_encoding_saturates_patch_at_15() {
         encode_client_version(*b"FW", 0, 1, 255),
         [b'F', b'W', 0, 0x1f]
     );
-    assert_eq!(&CLIENT_VERSION[..2], b"FW");
+    assert_eq!(
+        encode_client_version(*b"FW", 0, 16, 3),
+        [b'F', b'W', 0, 0xf3],
+        "minor >= 16 must saturate at 15 instead of truncating"
+    );
+    assert_eq!(
+        CLIENT_VERSION,
+        encode_client_version(
+            *b"FW",
+            env!("CARGO_PKG_VERSION_MAJOR").parse().unwrap(),
+            env!("CARGO_PKG_VERSION_MINOR").parse().unwrap(),
+            env!("CARGO_PKG_VERSION_PATCH").parse().unwrap(),
+        )
+    );
 }

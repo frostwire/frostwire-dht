@@ -1241,6 +1241,13 @@ mod put_errors {
         a.set("cas", "not-an-int");
         let (err, _) = send_raw_put(&mut t, a);
         assert_eq!(err, Some((203, "invalid value for 'cas'".to_owned())));
+        let check = t
+            .request("get", &MsgArgs::new().target(&mut_target))
+            .expect("get after malformed cas");
+        let node = check.node();
+        let r = node.dict_find_dict(b"r").unwrap();
+        assert_eq!(r.dict_find_string_value(b"v", b""), b"v1");
+        assert_eq!(r.dict_find_int_value(b"seq", -1), 1);
 
         // 7. Malformed `salt` (int instead of string) -> 203 invalid value for 'salt'
         let mut a = Entry::dict();
@@ -1252,6 +1259,13 @@ mod put_errors {
         a.set("salt", 42i64);
         let (err, _) = send_raw_put(&mut t, a);
         assert_eq!(err, Some((203, "invalid value for 'salt'".to_owned())));
+        let check = t
+            .request("get", &MsgArgs::new().target(&mut_target))
+            .expect("get after malformed salt");
+        let node = check.node();
+        let r = node.dict_find_dict(b"r").unwrap();
+        assert_eq!(r.dict_find_string_value(b"v", b""), b"v1");
+        assert_eq!(r.dict_find_int_value(b"seq", -1), 1);
     }
 }
 

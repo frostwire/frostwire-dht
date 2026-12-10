@@ -88,7 +88,7 @@ const fn parse_version_u8(s: &str) -> u8 {
     while i < bytes.len() {
         let b = bytes[i];
         if b >= b'0' && b <= b'9' {
-            val = val * 10 + (b - b'0') as u16;
+            val = val.saturating_mul(10).saturating_add((b - b'0') as u16);
         }
         i += 1;
     }
@@ -101,12 +101,14 @@ const fn parse_version_u8(s: &str) -> u8 {
 
 /// Encodes a two-letter client tag and `(major, minor, patch)` version into
 /// the 4-byte DHT `v` field (libtorrent `dht_tracker.cpp`, commit `93b47cd9e`):
-/// `[tag[0], tag[1], major, (minor << 4) | min(patch, 15)]`, saturating the
-/// low nibble so patch versions >= 16 never bleed into the minor nibble.
+/// `[tag[0], tag[1], major, (min(minor, 15) << 4) | min(patch, 15)]`,
+/// saturating both nibbles so `minor >= 16` never wraps and `patch >= 16`
+/// never bleeds into the minor nibble.
 #[must_use]
 pub const fn encode_client_version(tag: [u8; 2], major: u8, minor: u8, patch: u8) -> [u8; 4] {
+    let high = if minor > 15 { 15 } else { minor };
     let low = if patch > 15 { 15 } else { patch };
-    [tag[0], tag[1], major, (minor << 4) | low]
+    [tag[0], tag[1], major, (high << 4) | low]
 }
 
 /// The `v` value stamped on every outgoing message: `FW` (FrostWire) and two

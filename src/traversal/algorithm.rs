@@ -521,6 +521,9 @@ fn restore_branch_factor(a: &mut Algorithm, configured: i32) {
 /// (branch factor + 1, saturating at `i8::MAX`) while keeping the request
 /// alive. A full failure counts the request as timed out, frees its slot and
 /// restores the branch factor down to the configured minimum.
+///
+/// When `short` is `true`, callers must have already marked the observer with
+/// [`ObserverFlags::SHORT_TIMEOUT`] (normally via [`observer_short_timeout`]).
 pub fn failed<T: Traversal + ?Sized>(
     t: &mut T,
     ctx: &mut NodeCtx<'_>,

@@ -18,13 +18,10 @@
 //!   response first and calls `incoming_error` on it afterwards, so its
 //!   errors still contain `r: {id, p}` and any partial results; that only
 //!   makes the reply larger (a reflection concern) and nobody reads it.
-//! * A `put` that carries a public key `k` but not both `seq` and `sig` is
-//!   rejected. libtorrent derives the target from `k` and `salt`, then,
-//!   because `mutable_put` is false, stores the value as an *immutable*
-//!   item under that mutable target. Anyone holding a write token for a
-//!   mutable target (a token is given to every `get` requester) could
-//!   thereby shadow the real mutable item: `get` consults the immutable
-//!   table first. See `tests/dht_node.rs::test_put_with_key_but_no_signature_is_rejected`.
+//!
+//! (The partial mutable `put` rejection—rejecting any non-empty proper subset
+//! of `k`/`seq`/`sig` and malformed optional mutable fields—is now aligned
+//! with libtorrent `RC_2_1` commit `2c6c4c73e`.)
 
 use std::net::SocketAddr;
 
