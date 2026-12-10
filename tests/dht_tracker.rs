@@ -178,3 +178,31 @@ fn test_dht_tracker_ip_filter() {
     dht.incoming_packet(sock, ep("4.4.4.5", 4), msg, now);
     assert!(dht.poll_transmit().is_some());
 }
+
+/// Regression test: an IP filter installed via `set_ip_filter` before
+/// `add_socket` must also be propagated to the new node's `RoutingTable`, so
+/// blocked peers learned indirectly (e.g. via a `nodes` list in a reply) can
+/// never enter the routing table.
+#[test]
+fn test_add_socket_inherits_existing_ip_filter_in_routing_table() {
+    use frostwire_dht::settings::DhtSettings;
+    use frostwire_dht::testing::{ep, to_hash};
+    use frostwire_dht::tracker::Dht;
+    use std::sync::Arc;
+
+    let now = t(1_000_000);
+    let mut dht = Dht::builder(DhtSettings::default())
+        .rng(Box::new(frostwire_dht::rng::TestRng::new(2)))
+        .build();
+    dht.set_ip_filter(Some(Arc::new(|ip| ip == addr4("4.4.4.4"))));
+    let sock = dht.add_socket(ep("10.0.0.1", 6881), None, now);
+
+    let blocked_id = to_hash("1111111111111111111111111111111111111111");
+    let allowed_id = to_hash("2222222222222222222222222222222222222222");
+    let table = dht.node_mut(sock).expect("node").table_mut();
+    table.heard_about(blocked_id, ep("4.4.4.4", 6881), now);
+    table.heard_about(allowed_id, ep("4.4.4.5", 6881), now);
+    let (live, repl, _) = table.size();
+    assert_eq!(live + repl, 1, "only the allowed peer may enter the table");
+    assert!(table.live_nodes().all(|n| n.addr() != addr4("4.4.4.4")));
+}

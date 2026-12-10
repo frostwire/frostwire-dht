@@ -503,13 +503,14 @@ impl Dht {
             .as_ref()
             .and_then(|s| s.nids.iter().find(|(ip, _)| *ip == local.ip()))
             .map_or(NodeId::MIN, |(_, nid)| *nid);
-        let node = Node::new(
+        let mut node = Node::new(
             protocol,
             self.settings.clone(),
             stored,
             external,
             &mut *self.rng,
         );
+        node.table_mut().set_ip_filter(self.ip_filter.clone());
         self.sockets.push(SocketInfo {
             id,
             local,
