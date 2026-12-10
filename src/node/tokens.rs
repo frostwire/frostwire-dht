@@ -30,8 +30,12 @@ use sha1::{Digest, Sha1};
 use crate::rng::Rng;
 use crate::sha1_hash::Sha1Hash;
 
-/// The length of a write token in bytes (libtorrent `write_token_size`).
+/// The length of a write token on the wire in bytes (libtorrent `write_token_size`).
 pub const WRITE_TOKEN_SIZE: usize = 4;
+
+/// The length of each rotating write-token secret in bytes (libtorrent
+/// `node::m_secret[2]`, enlarged from 4 to 16 bytes in libtorrent `8674dbba0`).
+pub const WRITE_TOKEN_SECRET_SIZE: usize = 16;
 
 /// The two rotating secrets a node derives its write tokens from
 /// (libtorrent `node::m_secret[2]`).
@@ -62,23 +66,26 @@ pub const WRITE_TOKEN_SIZE: usize = 4;
 /// ```
 pub struct WriteTokens {
     /// `secret[0]` is current, `secret[1]` the previous one.
-    secret: [[u8; WRITE_TOKEN_SIZE]; 2],
+    secret: [[u8; WRITE_TOKEN_SECRET_SIZE]; 2],
 }
 
 impl WriteTokens {
-    /// Draws both secrets from `rng` (the constructor of `node` calls
+    /// Draws both 128-bit secrets from `rng` (the constructor of `node` calls
     /// `crypto_random_bytes` twice).
     #[must_use]
     pub fn new(rng: &mut dyn Rng) -> Self {
-        let mut secret = [[0u8; WRITE_TOKEN_SIZE]; 2];
+        let mut secret = [[0u8; WRITE_TOKEN_SECRET_SIZE]; 2];
         secret.iter_mut().for_each(|s| rng.fill_bytes(s));
         Self { secret }
     }
 
-    /// Builds the tokens from fixed secrets: for tests that need to forge
-    /// or predict a token.
+    /// Builds the tokens from fixed 16-byte secrets: for tests that need to
+    /// forge or predict a token.
     #[must_use]
-    pub fn from_secrets(current: [u8; WRITE_TOKEN_SIZE], previous: [u8; WRITE_TOKEN_SIZE]) -> Self {
+    pub fn from_secrets(
+        current: [u8; WRITE_TOKEN_SECRET_SIZE],
+        previous: [u8; WRITE_TOKEN_SECRET_SIZE],
+    ) -> Self {
         Self {
             secret: [current, previous],
         }
@@ -121,7 +128,7 @@ impl WriteTokens {
 /// `SHA-1(ip text || secret || target)[..4]`.
 fn derive(
     addr: IpAddr,
-    secret: &[u8; WRITE_TOKEN_SIZE],
+    secret: &[u8; WRITE_TOKEN_SECRET_SIZE],
     target: &Sha1Hash,
 ) -> [u8; WRITE_TOKEN_SIZE] {
     let digest = Sha1::new()

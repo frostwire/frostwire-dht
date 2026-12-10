@@ -4,7 +4,7 @@
 //! the token primitive; `get_peers_announce` in `test_dht.cpp` exercises it
 //! end to end (see `tests/dht_node.rs`).
 
-use frostwire_dht::node::tokens::{WriteTokens, WRITE_TOKEN_SIZE};
+use frostwire_dht::node::tokens::{WriteTokens, WRITE_TOKEN_SECRET_SIZE, WRITE_TOKEN_SIZE};
 use frostwire_dht::rng::TestRng;
 use frostwire_dht::testing::{addr4, addr6, to_hash};
 
@@ -63,24 +63,28 @@ fn test_token_survives_one_rotation_not_two() {
     assert!(!t.verify(&tok, ip, &ih));
 }
 
-/// Tokens derived from the previous secret are accepted, and fixed secrets
-/// give the documented construction `SHA-1(ip || secret || target)[..4]`.
+/// Tokens derived from the previous secret are accepted, and fixed 16-byte
+/// secrets (libtorrent `8674dbba0`) give the documented construction
+/// `SHA-1(ip || secret || target)[..4]`.
 #[test]
 fn test_token_matches_documented_construction() {
     use sha1::{Digest, Sha1};
-    let t = WriteTokens::from_secrets(*b"cur!", *b"prev");
+    assert_eq!(WRITE_TOKEN_SECRET_SIZE, 16);
+    let cur = *b"0123456789abcdef";
+    let prev = *b"fedcba9876543210";
+    let t = WriteTokens::from_secrets(cur, prev);
     let ih = to_hash("0123456789012345678901234567890123456789");
     let ip = addr4("4.3.2.1");
     let mut h = Sha1::new();
     h.update(b"4.3.2.1");
-    h.update(b"cur!");
+    h.update(cur);
     h.update(ih.0);
     let expect = h.finalize();
     assert_eq!(&t.generate(ip, &ih)[..], &expect[..4]);
 
     let mut h = Sha1::new();
     h.update(b"4.3.2.1");
-    h.update(b"prev");
+    h.update(prev);
     h.update(ih.0);
     let old = h.finalize();
     assert!(t.verify(&old[..4], ip, &ih));
