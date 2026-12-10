@@ -206,3 +206,30 @@ fn test_add_socket_inherits_existing_ip_filter_in_routing_table() {
     assert_eq!(live + repl, 1, "only the allowed peer may enter the table");
     assert!(table.live_nodes().all(|n| n.addr() != addr4("4.4.4.4")));
 }
+
+/// Verifies `encode_client_version` and `CLIENT_VERSION` match libtorrent
+/// `93b47cd9e` (saturating the patch nibble at 15 instead of overflowing into
+/// the minor version nibble).
+#[test]
+fn test_client_version_encoding_saturates_patch_at_15() {
+    use frostwire_dht::tracker::{encode_client_version, CLIENT_VERSION};
+
+    assert_eq!(
+        encode_client_version(*b"LT", 2, 1, 3),
+        [b'L', b'T', 2, 0x13]
+    );
+    assert_eq!(
+        encode_client_version(*b"FW", 0, 1, 15),
+        [b'F', b'W', 0, 0x1f]
+    );
+    assert_eq!(
+        encode_client_version(*b"FW", 0, 1, 16),
+        [b'F', b'W', 0, 0x1f],
+        "patch >= 16 must saturate at 15 without bleeding into minor"
+    );
+    assert_eq!(
+        encode_client_version(*b"FW", 0, 1, 255),
+        [b'F', b'W', 0, 0x1f]
+    );
+    assert_eq!(&CLIENT_VERSION[..2], b"FW");
+}

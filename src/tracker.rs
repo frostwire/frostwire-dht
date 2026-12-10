@@ -80,10 +80,45 @@ pub const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 /// Delay before a node's first connection timeout after start.
 pub const FIRST_CONNECTION_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// The `v` value stamped on every outgoing message: two letters naming this
-/// library and two bytes of version (`0.1`). libtorrent stamps `LT` and its
-/// own version the same way (BEP 5 leaves `v` to the client).
-pub const CLIENT_VERSION: [u8; 4] = [b'C', b'D', 0, 1];
+/// Parses a decimal ASCII version component at compile time (`CARGO_PKG_VERSION_*`).
+const fn parse_version_u8(s: &str) -> u8 {
+    let bytes = s.as_bytes();
+    let mut val: u16 = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b >= b'0' && b <= b'9' {
+            val = val * 10 + (b - b'0') as u16;
+        }
+        i += 1;
+    }
+    if val > u8::MAX as u16 {
+        u8::MAX
+    } else {
+        val as u8
+    }
+}
+
+/// Encodes a two-letter client tag and `(major, minor, patch)` version into
+/// the 4-byte DHT `v` field (libtorrent `dht_tracker.cpp`, commit `93b47cd9e`):
+/// `[tag[0], tag[1], major, (minor << 4) | min(patch, 15)]`, saturating the
+/// low nibble so patch versions >= 16 never bleed into the minor nibble.
+#[must_use]
+pub const fn encode_client_version(tag: [u8; 2], major: u8, minor: u8, patch: u8) -> [u8; 4] {
+    let low = if patch > 15 { 15 } else { patch };
+    [tag[0], tag[1], major, (minor << 4) | low]
+}
+
+/// The `v` value stamped on every outgoing message: `FW` (FrostWire) and two
+/// bytes derived from this crate's `CARGO_PKG_VERSION` via
+/// [`encode_client_version`]. libtorrent stamps `LT` and its own version the
+/// same way (BEP 5 leaves `v` to the client).
+pub const CLIENT_VERSION: [u8; 4] = encode_client_version(
+    *b"FW",
+    parse_version_u8(env!("CARGO_PKG_VERSION_MAJOR")),
+    parse_version_u8(env!("CARGO_PKG_VERSION_MINOR")),
+    parse_version_u8(env!("CARGO_PKG_VERSION_PATCH")),
+);
 
 /// Bencode depth limit for incoming datagrams (the `10` passed to `bdecode`
 /// in `incoming_packet`).
