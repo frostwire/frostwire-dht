@@ -1239,9 +1239,12 @@ fn test_sample_infohashes_rejects_bad_responses() {
             node,
             to_hash("00000000000000000000000000000000000000ff"),
         );
+        w.sock.clear();
         w.respond(&request, node, &args);
         assert!(w.take_events().is_empty(), "{why}");
+        assert!(w.sock.sent.is_empty(), "{why}: must not follow nodes");
         assert!(w.traversals.is_empty(), "{why}");
+        assert_eq!(w.rpc.num_allocated_observers(), 0, "{why}");
     }
     // the boundary values are fine
     for (interval, num) in [(0, 0), (21600, i64::from(i32::MAX))] {
@@ -1259,6 +1262,34 @@ fn test_sample_infohashes_rejects_bad_responses() {
         );
         assert_eq!(w.take_events().len(), 1, "interval {interval}, num {num}");
     }
+}
+
+/// Ports `TEST_CASE(sample_infohashes_invalid_samples)` (libtorrent
+/// `70b68c542`, ANT-2026-FLTNL4Y8): a malformed 19-byte `samples` string
+/// accompanied by `nodes` must not trigger follow-up queries or leak
+/// observers.
+#[test]
+fn test_sample_infohashes_invalid_samples() {
+    let mut w = World::v4();
+    let initial_node = ep("21.1.1.1", 6881);
+    let target = to_hash("00000000000000000000000000000000000000ff");
+    let request = start_sample(&mut w, initial_node, target);
+
+    let (h1, h2) = (w.rng.random_hash(), w.rng.random_hash());
+    let (ep1, ep2) = (ep("22.2.2.2", 2222), ep("23.3.3.3", 3333));
+    let packed = write_nodes([(&h1, &ep1), (&h2, &ep2)]);
+    let mut args = MsgArgs::new().interval(10).num(2).nodes(&packed);
+    args.a.set("samples", vec![0u8; 19]);
+
+    w.sock.clear();
+    w.respond(&request, initial_node, &args);
+    assert!(w.take_events().is_empty());
+    assert!(
+        w.sock.sent.is_empty(),
+        "invalid samples reply with nodes must not send follow-up packets"
+    );
+    assert!(w.traversals.is_empty());
+    assert_eq!(w.rpc.num_allocated_observers(), 0);
 }
 
 /// An empty `samples` string is a valid (empty) sample.

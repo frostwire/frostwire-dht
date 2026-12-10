@@ -160,3 +160,64 @@ fn test_announce_flags_bits_and_composition() {
     assert_eq!((!f).bits() & 0b111, 0b010);
     assert_eq!(AnnounceFlags::from_bits(0x80).bits(), 0x80);
 }
+
+/// Ports `TEST_CASE(bloom_filter)` from libtorrent `test/test_bloom_filter.cpp`
+/// (`test_set_and_get`, `test_set_bits`, `test_count_zeroes`, `test_to_from_string`).
+#[test]
+fn test_bloom_filter_libtorrent_bit_vectors() {
+    // test_set_and_get
+    let mut filter = BloomFilter::<32>::new();
+    let k1 = Sha1Hash::of(b"test1");
+    let k2 = Sha1Hash::of(b"test2");
+    let k3 = Sha1Hash::of(b"test3");
+    let k4 = Sha1Hash::of(b"test4");
+    assert!(!filter.find(&k1) && !filter.find(&k2) && !filter.find(&k3) && !filter.find(&k4));
+    filter.set(&k1);
+    assert!(filter.find(&k1) && !filter.find(&k2) && !filter.find(&k3) && !filter.find(&k4));
+    filter.set(&k4);
+    assert!(filter.find(&k1) && !filter.find(&k2) && !filter.find(&k3) && filter.find(&k4));
+
+    // test_set_bits: setting every even bit across 32 bits yields 0x55 repeating.
+    let mut bits_filter = BloomFilter::<4>::new();
+    for i in 0u8..32 {
+        let mut h = [0u8; 20];
+        h[0] = i;
+        h[2] = i;
+        assert!(!bits_filter.find(&Sha1Hash(h)));
+    }
+    for i in (0u8..32).step_by(2) {
+        let mut h = [0u8; 20];
+        h[0] = i;
+        h[2] = i;
+        let k = Sha1Hash(h);
+        assert!(!bits_filter.find(&k));
+        bits_filter.set(&k);
+        assert!(bits_filter.find(&k));
+    }
+    assert_eq!(bits_filter.as_bytes(), &[0x55, 0x55, 0x55, 0x55]);
+
+    // test_count_zeroes
+    let mut f = BloomFilter::<4>::from_bytes(&[0x00, 0xff, 0x55, 0xaa]).unwrap();
+    assert_eq!(count_zero_bits(f.as_bytes()), 16);
+    let mut h = [0u8; 20];
+    h[0] = 4;
+    h[2] = 4;
+    f.set(&Sha1Hash(h));
+    assert_eq!(count_zero_bits(f.as_bytes()), 15);
+    assert_eq!(f.as_bytes(), &[0x10, 0xff, 0x55, 0xaa]);
+
+    // test_to_from_string
+    let init = [0x10, 0xff, 0x55, 0xaa];
+    let mut f2 = BloomFilter::<4>::from_bytes(&init).unwrap();
+    assert_eq!(f2.as_bytes(), &init);
+    let mut k = [b' '; 20];
+    k[0] = 1;
+    k[1] = 0;
+    k[2] = 2;
+    k[3] = 0;
+    let k = Sha1Hash(k);
+    assert!(!f2.find(&k));
+    f2.set(&k);
+    assert!(f2.find(&k));
+    assert_eq!(f2.as_bytes(), &[0x16, 0xff, 0x55, 0xaa]);
+}

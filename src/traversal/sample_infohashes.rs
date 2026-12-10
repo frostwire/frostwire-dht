@@ -173,7 +173,10 @@ impl Traversal for SampleInfohashes {
                     },
                 );
             }
-            None => observer_timeout(self, ctx, obs),
+            None => {
+                observer_timeout(self, ctx, obs);
+                return;
+            }
         }
         // We deliberately do not run the base `traversal_observer::reply`:
         // the nodes are reported, not followed. Marking the request done is
