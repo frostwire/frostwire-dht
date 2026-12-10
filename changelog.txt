@@ -1,3 +1,44 @@
+UNRELEASED
+
+  - security(node): expand DHT write token secrets from 32 bits to 128 bits
+    (libtorrent 8674dbba0), keeping the 4-byte wire token format unchanged.
+
+  - fix(msg,node): add KeyFlags::REJECT_INVALID so malformed optional mutable
+    PUT fields (seq, k, sig, cas, salt) return VerifyError::InvalidValue, and
+    reject any non-empty proper subset of (k, seq, sig) as 203 "incomplete
+    mutable put" (libtorrent 2c6c4c73e).
+
+  - fix(traversal,rpc): align 1 s short-timeout and branch-factor behavior with
+    libtorrent (fe14437e8, 8016d4cb0): stop calling node_failed on short
+    timeouts (only full 15 s timeouts penalize the routing table), record
+    ObserverFlags::SHORT_TIMEOUT unconditionally, and restore saturated branch
+    factors to settings.search_branching.
+
+  - fix(net): treat RFC 6598 CGNAT (100.64.0.0/10) and IPv4-mapped IPv6
+    addresses consistently in net::is_local, matching libtorrent ip_helpers.
+
+  - fix(tracker): propagate the existing Dht ip_filter into newly added socket
+    routing tables in Dht::add_socket, and encode CLIENT_VERSION from
+    CARGO_PKG_VERSION with the FW tag and a 4-bit saturated patch nibble
+    (libtorrent 93b47cd9e).
+
+  - fix(node,rpc): add get_out and put_out to NodeCounters and wire all six
+    outbound query counters centrally through NodeCtx::invoke.
+
+  - test,fuzz: port libtorrent RC_2_1 sample_infohashes_invalid_samples
+    (70b68c542) and test_bloom_filter.cpp bit vectors; add put_item_request
+    and ed25519 fuzz targets with minimized corpora (11 fuzz targets total).
+
+  - ci,parity: add automated LibTorrent RC_2_1 (5a3b1433d) parity ledger
+    (scripts/gen_parity.py, docs/PARITY.md, docs/parity-*.tsv,
+    tests/parity_ledger.rs), README parity badge and summary table, and
+    `make parity-check` wired into `make ci` and ci.yml at 100% (240/240
+    applicable, 20 justified n/a, 0 todo).
+
+  - build(deps): update serde (1.0.230) and serde_json (1.0.157) in Cargo.lock
+    to resolve yanked crate and RUSTSEC-2026-0649/0650/0659 in dev-deps so
+    `make deny` passes cleanly.
+
 0.1.1 (2026-12-05)
 
   - ci: actions/checkout 7, actions/cache 6, actions/upload-artifact 7 (Node 24

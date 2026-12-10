@@ -9,7 +9,7 @@ CloudLLM-ai Rust crates: the workflow files are thin, the logic is in the
 
 | Workflow | Triggers | What it answers |
 |---|---|---|
-| `ci.yml` | push to master, pull request, manual | Does it build, lint, test, document, hold its MSRV, meet the coverage gate, and replay the fuzz corpora? |
+| `ci.yml` | push to master, pull request, manual | Does it build, lint, test, document, pass the 100% parity gate, hold its MSRV, meet the coverage gate, and replay the fuzz corpora? |
 | `audit.yml` | push to master, pull request, **daily**, manual | Is any dependency vulnerable, unmaintained, yanked, wrongly licensed or from an unexpected source? |
 | `fuzz.yml` | **weekly** (Monday), manual, called by `security.yml` | Does coverage-guided fuzzing of every target find anything new? |
 | `bench.yml` | **weekly** (Sunday), manual, pull requests touching `src/` or `benches/` (advisory) | Did anything get slower? |
@@ -37,7 +37,8 @@ Rules the workflows follow:
 
 | Job | Command | Needs |
 |---|---|---|
-| Format, check, clippy, tests, docs | `make ci` (or one of `make fmt-check`, `check`, `clippy`, `test`, `doc`) | stable Rust |
+| Format, check, clippy, tests, docs, parity | `make ci` (or one of `make fmt-check`, `check`, `clippy`, `test`, `doc`, `parity-check`) | stable Rust, Python 3 |
+| Regenerate parity ledger & README badge | `make parity LIBTORRENT_DIR=...` | Python 3, libtorrent `RC_2_1` checkout |
 | MSRV | `make msrv` | `rustup toolchain install 1.88` |
 | Dependency policy | `make deny` | `cargo install cargo-deny` |
 | Coverage | `make coverage` (`make coverage-open` to view) | `cargo install cargo-llvm-cov`, `rustup component add llvm-tools-preview` |
@@ -131,6 +132,8 @@ has a target in `fuzz/fuzz_targets/`, asserting invariants rather than just
 | `message_parse` | decode, the per-query verifier tables, compact node and endpoint parsing, typed tokens |
 | `node_incoming` | the whole receive path: `Dht::incoming_packet` with arbitrary bytes from arbitrary endpoints |
 | `item_verify` | BEP 44 item authentication, the gate every remote `put` passes |
+| `put_item_request` | inbound BEP 44 `put` request handling (`dht_put_item_request.cpp` port) |
+| `ed25519` | Ed25519 key derivation, signing, verification, scalar addition, and X25519 key exchange (`ed25519.cpp` port) |
 | `traversal_replies` | what every traversal does with an untrusted response (get_peers, bootstrap, get, put, sample_infohashes, direct requests) |
 | `routing_table_ops` | the routing table under an arbitrary operation sequence |
 | `storage_ops` | `DefaultStorage` against its own counters under colliding announces, evictions and expiry |

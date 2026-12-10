@@ -1,10 +1,12 @@
 # Porting plan and status
 
-Source of truth: libtorrent `RC_2_1`, commit
-`86d573f2631b0162d3cca5e257217eaf530fdcba` (2026-11-05), BSD-3-Clause. Every
+Source of truth: libtorrent `RC_2_1`, synced to commit
+`5a3b1433d5201c06b03593309858d35d9356a847`, BSD-3-Clause. Every
 module's rustdoc repeats the file(s) it ports. Architecture and rationale:
-[ARCHITECTURE.md](ARCHITECTURE.md). Status values: `done` (implemented,
-documented, tested), `todo`, `n/a` (no Rust counterpart, with the reason).
+[ARCHITECTURE.md](ARCHITECTURE.md). Machine-checked 100% parity ledger
+(files, `TORRENT_TEST` cases, and fuzz targets): [PARITY.md](PARITY.md).
+Status values: `done` (implemented, documented, tested), `todo`, `n/a` (no
+Rust counterpart, with the reason).
 
 ## Ground rules for porters
 
@@ -366,13 +368,16 @@ WP4's.
 | `signing_oversized_salt` | `tests/item.rs` | WP3 done |
 | `verify_message` | `tests/msg.rs` | done |
 | `routing_table_uniform` | `tests/routing_table.rs` | done |
+| `routing_table_depth` | `tests/routing_table.rs` | done |
 | `routing_table_balance` | `tests/routing_table.rs` | done |
 | `routing_table_extended` | `tests/routing_table.rs` | done |
 | `routing_table_set_id` | `tests/routing_table.rs` | done |
 | `routing_table_for_each` | `tests/routing_table.rs` | done |
+| `routing_table_split_keeps_replacements` | `tests/routing_table.rs` | done |
 | `node_set_id` | `tests/dht_node.rs` | WP4 done |
 | `read_only_node` | `tests/dht_node.rs` | WP4 done |
 | `rpc_reply_ignores_wrong_port` | `tests/rpc_manager.rs` | done |
+| `rpc_short_timeout_once` | `tests/rpc_manager.rs` | done |
 | `invalid_error_msg` | `tests/rpc_manager.rs` | done |
 | `unsorted_traversal_results` | `tests/traversal.rs` | done |
 | `rpc_invalid_error_msg` | `tests/rpc_manager.rs` | done |
@@ -387,6 +392,7 @@ WP4's.
 | `compare_ip_cidr` | `tests/routing_table.rs` | done |
 | `dht_state` | `tests/dht_state.rs` | WP3 done |
 | `sample_infohashes` | `tests/traversal.rs` | done |
+| `sample_infohashes_invalid_samples` | `tests/traversal.rs` | done |
 | `node_entry_comparison` | `tests/node_entry.rs` | done |
 | `mostly_verified_nodes` | `tests/routing_table.rs` | done |
 | `classify_prefix` | `tests/routing_table.rs` | done |
@@ -414,11 +420,20 @@ WP4's.
 | `torrent_limit` | `tests/storage.rs` | WP3 done |
 | `immutable_item_limit` | `tests/storage.rs` | WP3 done |
 | `mutable_item_limit` | `tests/storage.rs` | WP3 done |
+| `item_limit_zero` | `tests/storage.rs` | WP3 done (stricter 0 cap: stores 0 items vs C++'s 1) |
 | `get_peers_dist` | `tests/storage.rs` | WP3 done |
+| `get_peers_uniform` | `tests/storage.rs` | WP3 done |
 | `update_node_ids` | `tests/storage.rs` | WP3 done |
 | `infohashes_sample` | `tests/storage.rs` | WP3 done |
 | `infohashes_sample_dist` | `tests/storage.rs` | WP3 done |
+| `infohashes_sample_uniform` | `tests/storage.rs` | WP3 done |
 | `dummy` | `-` | n/a |
+
+## Test cases: `test/test_bloom_filter.cpp`
+
+| TEST_CASE | Rust test file | WP / status |
+|---|---|---|
+| `bloom_filter` | `tests/bloom_filter.rs` | WP3 done |
 
 ## Test cases: `test/test_direct_dht.cpp`
 
@@ -547,7 +562,7 @@ libtorrent drives these through `libsimulator`. Here they are deterministic mult
 
 ## Fuzzers (`fuzzers/src/`)
 
-libtorrent ships `dht_node.cpp`, `bdecode_node.cpp`, `bdecode_entry.cpp`, `dht_*_reply.cpp`, `dht_put_item_request.cpp`. Mapped to `fuzz/fuzz_targets/`: `bdecode` (done), `message_parse` (done), and for the packages: `node_incoming` (`dht_node.cpp`, WP4, done: `fuzz/fuzz_targets/node_incoming.rs`), `traversal_replies` (the `dht_*_reply.cpp` family, WP2, done), `item_verify` (WP3), `state_load` (WP3), `storage_ops` (WP3), `routing_table_ops` (WP1, done).
+libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_node.cpp`, `dht_node.cpp`, `dht_node_responses.cpp`, `dht_get_peers_reply.cpp`, `dht_get_item_reply.cpp`, `dht_sample_infohashes_reply.cpp`, `dht_put_item_request.cpp`, `ed25519.cpp`). All 9 are ported in `fuzz/fuzz_targets/`: `bdecode`, `message_parse`, `node_incoming`, `traversal_replies`, `item_verify`, `put_item_request`, `ed25519`, and `dht_ops`, plus 3 extra Rust fuzz targets (`routing_table_ops`, `state_load`, `storage_ops`). See [PARITY.md](PARITY.md) for the exact mapping.
 
 
 
@@ -555,7 +570,7 @@ libtorrent ships `dht_node.cpp`, `bdecode_node.cpp`, `bdecode_entry.cpp`, `dht_*
 
 | # | libtorrent | behaviour | here | test |
 |---|---|---|---|---|
-| 1 | `src/kademlia/traversal_algorithm.cpp:348` (`failed`: `if (m_results.empty()) return;` before the short-timeout flag is set) | an observer outside a result list (ping, announce_peer, sample, direct, or one cancelled by a finished lookup) never records its short timeout, so `rpc_manager::tick` reports it every second until the 15 s timeout, each time calling `node_failed` (about 15 failures per dead ping) | **fixed**: the flag is recorded, one failure for the short timeout and one for the full timeout | `test_detached_short_timeout_is_reported_once` |
+| 1 | `src/kademlia/traversal_algorithm.cpp:348` (`failed`, synced to `fe14437e8`) | previously an observer outside a result list never recorded its short timeout; libtorrent `fe14437e8` also stopped penalizing the routing table on 1 s short timeouts | **aligned with `fe14437e8`**: `SHORT_TIMEOUT` is recorded unconditionally, short timeouts open a branch-factor slot without calling `node_failed`, and only the full 15 s timeout marks the node failed | `test_detached_short_timeout_is_reported_once`, `test_short_timeout_opens_a_slot_and_late_reply_restores_it` |
 | 2 | `src/kademlia/get_peers.cpp:187,201` (`obfuscated_get_peers::invoke`) | the comment promises "shared prefix + 3" bits of the real info-hash, but `160 - distance_exp()` is `clz + 1`, so 4 bits past the shared prefix are revealed | **fixed**: shared prefix (`clz`) + 3, a privacy fix other nodes cannot tell apart from a random ID | `test_obfuscate_reveals_exactly_shared_prefix_plus_three_bits` |
 | 3 | `traversal_algorithm::status` over `m_running_requests` | a finished lookup stays listed (with an empty list) while requests that refer to it are in flight | kept, documented on `Traversals::status` | `test_bootstrap_pings_candidates_it_did_not_reach` |
 | 4 | `get_peers_observer::reply` | peers in a response that arrives after the lookup finished are still reported | kept (useful), documented | `test_late_response_still_reports_peers` |
@@ -565,12 +580,12 @@ libtorrent ships `dht_node.cpp`, `bdecode_node.cpp`, `bdecode_entry.cpp`, `dht_*
 
 | # | libtorrent | behaviour | here | test |
 |---|---|---|---|---|
-| 1 | `src/kademlia/node.cpp:992` (`node::incoming_request`, `put` branch): `mutable_put = (seq && k && sig)` but `target = pub_key ? item_target_id(salt, pk) : item_target_id(buf)` | a put with `k` but no `seq`/`sig` is stored as an *immutable* item under the *mutable* target. A write token is handed to every `get`, so anyone can plant unsigned data there, and `get` checks the immutable table first, shadowing the real mutable item | **fixed**: a `k` without `seq` and `sig` is answered with a protocol error `incomplete mutable put` | `put_errors::test_put_with_key_but_no_signature_is_rejected` |
+| 1 | `src/kademlia/node.cpp` (`node::incoming_request`, `put` branch, synced to `2c6c4c73e`) | previously a `put` with `k` but no `seq`/`sig` or malformed optional mutable fields was stored under the mutable target or ignored | **aligned with `2c6c4c73e`**: `KeyFlags::REJECT_INVALID` rejects malformed optional `seq`/`k`/`sig`/`cas`/`salt` fields, and any partial `(k, seq, sig)` subset is rejected as `203 "incomplete mutable put"` | `put_errors::test_put_with_key_but_no_signature_is_rejected`, `put_errors::test_put_rejects_partial_and_malformed_mutable_fields` |
 | 2 | `src/kademlia/node.cpp` `incoming_error` after the response was filled | an error reply still carries `r: {id, p}` and any partial results | **changed**: an error carries only `y`, `t`, `ip` and `e` (smaller, so less amplification) | `test_invalid_message` |
 | 3 | `src/kademlia/dht_tracker.cpp` `state()` | every node's endpoints go into `dht_state::nodes`, v6 included; the serialiser splits them again | endpoints are split by family when the state is built | `driver::test_driver_state_and_direct_request` |
 | 4 | `src/kademlia/dht_tracker.cpp` `get_mutable_item_callback` | the final authoritative callback passes the *last node's* item, which may be empty although another stack found one | the authoritative event carries the best item found across nodes | `sim_dht::test_sim_dht_dual_stack_mutable_item` |
 | 5 | `dht_tracker::has_quota` with `m_last_tick` set in the constructor | n/a | the quota clock starts at the first query (the tracker is built without a time) | `test_quota_unstarted_begins_with_one_second`, `test_sim_dht_rate_limit` |
-| 6 | `src/kademlia/dht_tracker.cpp` `incoming_packet` | n/a | `SendQuota` and `Transport` are constructed per call; outgoing messages carry the `CD` client tag instead of `LT` | |
+| 6 | `src/kademlia/dht_tracker.cpp` `incoming_packet` (synced to `93b47cd9e`) | `LT` client tag with major, minor, and patch nibbles | `SendQuota` and `Transport` are constructed per call; outgoing messages carry the `FW` client tag encoded from `CARGO_PKG_VERSION_{MAJOR,MINOR,PATCH}` with the patch nibble saturated at 15 | `test_client_version_encoding_saturates_patch_at_15` |
 | 7 | `src/kademlia/dht_tracker.cpp` `get_immutable_item_ctx` etc.; `get_peers`, `announce`, `sample_infohashes`, `direct_request` take callbacks, `bootstrap` has none | one `std::function` per operation keeps results apart; lookups have no completion signal (libtorrent users infer it) | **extended**: every operation (BEP 44, peer lookups, announce, bootstrap, sample, direct request) returns an `OpId`; results are `Event::Operation { op, .. }` and it ends exactly once with `Event::OperationDone`, or `Event::OperationCancelled` on shutdown or socket removal. Completion of a lookup means it left the node's traversal arena (finished, last request answered or timed out). Routing: gets of one target coalesce, puts of one target and samples of one endpoint run in order, peers are delivered once per operation to every operation waiting for that info-hash, direct requests use the operation id as token. All queues are bounded (`tracker::ops::MAX_QUEUED_PUTS_PER_SLOT` 64, `MAX_QUEUED_SAMPLES_PER_ENDPOINT` 16, `MAX_OPERATIONS_PER_TARGET` 64, `MAX_OPERATIONS_IN_FLIGHT` 4096); an operation that does not fit ends at once with `Event::OperationRejected { reason: QueueFull }` (`OpError::QueueFull` through `DhtHandle`) | `test_sim_dht_concurrent_same_target_operations`, `test_sim_dht_peer_operations_complete`, `test_sim_dht_direct_request_and_sample`, `test_sim_dht_bootstrap_operation_completes`, `test_sim_dht_remove_socket_cancels_operations`, `test_sim_dht_shutdown_cancels_operations`, `test_sim_dht_put_queue_is_bounded`, `test_sim_dht_sample_and_target_queues_are_bounded`, `test_sim_dht_total_operations_are_bounded`, `test_driver_put_queue_overflow_is_an_error`, `test_driver_*`, fuzz `dht_ops` |
 
 | 8 | `src/kademlia/traversal_algorithm.cpp` `add_entry` | a node listing *us* in `nodes` makes the lookup add and query our own ID: the request goes to our own address, counts against the DoS blocker, and each such request that is dropped costs a 15 s timeout (found by the `dht_ops` fuzz target: 347 queued puts needed 600 clock steps) | **fixed**: `add_entry` ignores our own node ID | `test_sim_dht_lookups_never_query_ourselves`, `test_sim_dht_queued_puts_of_one_slot_all_complete_in_order`, fuzz corpus `regress-queued-puts-of-one-slot` |
