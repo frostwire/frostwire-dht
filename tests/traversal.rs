@@ -656,9 +656,10 @@ fn test_lookup_respects_branch_factor() {
     assert_eq!(w.sock.sent[0].0, nodes[2].1);
 }
 
-/// After the short timeout a request keeps its slot but the branch factor
-/// grows, so another node is asked. The node is also reported as failed to
-/// the table. A late response restores the branch factor.
+/// After the short timeout a request keeps its slot and the branch factor
+/// grows, so another node is asked, without penalizing the routing table
+/// (only the final timeout counts as a failure; libtorrent `fe14437e8`).
+/// A late response restores the branch factor.
 #[test]
 fn test_short_timeout_opens_a_slot_and_late_reply_restores_it() {
     let (mut w, nodes) = lookup_world(4);
@@ -674,15 +675,14 @@ fn test_short_timeout_opens_a_slot_and_late_reply_restores_it() {
     let st = status(&mut w);
     assert_eq!(st[0].branch_factor, 4);
     assert_eq!(st[0].first_timeout, 2);
-    assert_eq!(
-        w.table.failed.len(),
-        2,
-        "a short timeout already counts as a failure"
+    assert!(
+        w.table.failed.is_empty(),
+        "short timeouts must not report nodes failed to the routing table"
     );
 
     // a second tick must not report the same short timeouts again
     w.tick();
-    assert_eq!(w.table.failed.len(), 2);
+    assert!(w.table.failed.is_empty());
     assert_eq!(w.sock.sent.len(), 4);
 
     w.respond(&first, nodes[0].1, &MsgArgs::new().nid(&nodes[0].0));
@@ -692,6 +692,40 @@ fn test_short_timeout_opens_a_slot_and_late_reply_restores_it() {
         "the answered request gave its extra slot back"
     );
     assert_eq!(st[0].responses, 1);
+}
+
+/// Regression test for libtorrent `8016d4cb0` (`restore_branch_factor`) and
+/// `fe14437e8`: when `branch_factor` saturates at `i8::MAX`, extra short
+/// timeouts still mark `SHORT_TIMEOUT` (never re-firing), and restoring the
+/// branch factor on replies or timeouts never underflows below
+/// `search_branching`.
+#[test]
+fn test_saturated_branch_factor_restores_to_configured_minimum() {
+    let (mut w, nodes) = lookup_world(8);
+    w.settings.search_branching = 126;
+    start_get_peers(&mut w, node_id(0), AnnounceFlags::EMPTY);
+    assert_eq!(w.sock.sent.len(), 8);
+    let sent = w.sock.sent.clone();
+
+    // All 8 hit short timeout: branch_factor saturates at i8::MAX (127),
+    // yet all 8 observers record SHORT_TIMEOUT.
+    w.advance(std::time::Duration::from_secs(1));
+    w.tick();
+    let st = status(&mut w);
+    assert_eq!(st[0].branch_factor, i32::from(i8::MAX));
+    assert_eq!(st[0].first_timeout, 8);
+
+    // Next tick must not re-fire short timeouts.
+    w.tick();
+    assert_eq!(status(&mut w)[0].first_timeout, 8);
+
+    // Answer 5 of them: branch_factor drops from 127 -> 126 and clamps there
+    // (never drops below search_branching = 126).
+    for (idx, (addr, pkt)) in sent.iter().take(5).enumerate() {
+        w.respond(pkt, *addr, &MsgArgs::new().nid(&nodes[idx].0));
+    }
+    let st = status(&mut w);
+    assert_eq!(st[0].branch_factor, 126);
 }
 
 /// When every request times out the lookup finishes, drops itself and

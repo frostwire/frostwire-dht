@@ -299,8 +299,7 @@ fn trim_results<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>) {
             debug_assert!(a.invoke_count > 0);
             a.invoke_count -= 1;
             if f.contains(ObserverFlags::SHORT_TIMEOUT) {
-                debug_assert!(a.branch_factor > 0);
-                a.branch_factor -= 1;
+                restore_branch_factor(a, ctx.settings.search_branching);
             }
         }
         ctx.rpc.observers.release(oid);
@@ -466,8 +465,7 @@ pub fn base_done<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>) {
             == ObserverFlags::QUERIED | ObserverFlags::SHORT_TIMEOUT;
         if outstanding_short {
             let a = t.algo_mut();
-            debug_assert!(a.branch_factor > 0);
-            a.branch_factor -= 1;
+            restore_branch_factor(a, ctx.settings.search_branching);
         }
         if f & (ObserverFlags::QUERIED | ObserverFlags::FAILED) == ObserverFlags::QUERIED {
             // Flag in-flight requests done so that a late reply or timeout
@@ -494,8 +492,7 @@ pub fn finished<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>, oid: Ob
     let a = t.algo_mut();
     // We raised the branch factor when the short timeout fired; give it back.
     if had_short_timeout {
-        debug_assert!(a.branch_factor > 0);
-        a.branch_factor -= 1;
+        restore_branch_factor(a, ctx.settings.search_branching);
     }
     a.responses += 1;
     debug_assert!(a.invoke_count > 0);
@@ -505,13 +502,25 @@ pub fn finished<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>, oid: Ob
     }
 }
 
+/// Undo a branch-factor increment made on a short timeout. Because the
+/// increment saturates at `i8::MAX`, the decrement must saturate too, at the
+/// configured `search_branching` (libtorrent `traversal_algorithm::restore_branch_factor`,
+/// commit `8016d4cb0`).
+fn restore_branch_factor(a: &mut Algorithm, configured: i32) {
+    debug_assert!(a.branch_factor > 0);
+    if a.branch_factor > configured {
+        a.branch_factor -= 1;
+    }
+}
+
 /// A request failed, or (`short`) has not been answered for a while
-/// (libtorrent `failed`).
+/// (libtorrent `failed`, commits `fe14437e8` and `8016d4cb0`).
 ///
-/// Always tells the routing table about the failure, unless the node's ID is
-/// our own placeholder. A short timeout opens a slot (branch factor + 1) but
-/// keeps the request alive; a full failure counts it as a timeout, frees
-/// its slot and restores the branch factor if a short timeout had raised it.
+/// Only the final timeout tells the routing table about a failure (unless the
+/// node's ID is our own placeholder); the short timeout only opens a slot
+/// (branch factor + 1, saturating at `i8::MAX`) while keeping the request
+/// alive. A full failure counts the request as timed out, frees its slot and
+/// restores the branch factor down to the configured minimum.
 pub fn failed<T: Traversal + ?Sized>(
     t: &mut T,
     ctx: &mut NodeCtx<'_>,
@@ -522,43 +531,36 @@ pub fn failed<T: Traversal + ?Sized>(
         let o = obs(ctx, oid);
         (o.id, o.target, o.flags)
     };
-    // Do not report IDs we made up ourselves.
-    if !f.contains(ObserverFlags::NO_ID) {
+    // Only the final timeout counts as a routing-table failure; the short
+    // timeout just opens up a slot. Never report IDs we generated ourselves.
+    if !short && !f.contains(ObserverFlags::NO_ID) {
         ctx.table.node_failed(id, ep);
     }
     if t.algo().results.is_empty() {
-        // An observer that is not in a result list (a sample or direct
-        // request, or one cancelled by a finished lookup) still has to
-        // remember its short timeout, or `rpc_manager::tick` reports it
-        // again every second. libtorrent returns here without setting the
-        // flag (traversal_algorithm.cpp, `failed`): see PORTING.md.
-        if short {
-            obs_mut(ctx, oid).flags |= ObserverFlags::SHORT_TIMEOUT;
-        }
         return;
     }
     debug_assert!(f.contains(ObserverFlags::QUERIED));
-    let mut restore_branch_factor = false;
+    let mut should_restore = false;
     if short {
         // Probably no response is coming, but keep the handler in case one
-        // does, and open the slot by raising the branch factor.
+        // does, and open the slot by raising the branch factor (saturating;
+        // `SHORT_TIMEOUT` was already set by `observer_short_timeout`).
+        debug_assert!(f.contains(ObserverFlags::SHORT_TIMEOUT));
         let a = t.algo_mut();
-        if !f.contains(ObserverFlags::SHORT_TIMEOUT) && a.branch_factor < i32::from(i8::MAX) {
+        if a.branch_factor < i32::from(i8::MAX) {
             a.branch_factor += 1;
-            obs_mut(ctx, oid).flags |= ObserverFlags::SHORT_TIMEOUT;
         }
     } else {
         obs_mut(ctx, oid).flags |= ObserverFlags::FAILED;
-        restore_branch_factor = f.contains(ObserverFlags::SHORT_TIMEOUT);
+        should_restore = f.contains(ObserverFlags::SHORT_TIMEOUT);
         let a = t.algo_mut();
         a.timeouts += 1;
         debug_assert!(a.invoke_count > 0);
         a.invoke_count -= 1;
     }
-    if restore_branch_factor {
+    if should_restore {
         let a = t.algo_mut();
-        debug_assert!(a.branch_factor > 1);
-        a.branch_factor = (a.branch_factor - 1).max(1);
+        restore_branch_factor(a, ctx.settings.search_branching);
     }
     if add_requests(t, ctx) {
         t.done(ctx);
@@ -589,16 +591,20 @@ pub fn observer_abort<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>, o
     failed(t, ctx, oid, false);
 }
 
-/// `observer::short_timeout()`: no answer after the short timeout. Does
-/// nothing if one was already reported.
+/// `observer::short_timeout()`: no answer after the short timeout. Marks
+/// [`ObserverFlags::SHORT_TIMEOUT`] unconditionally before invoking
+/// [`failed`] so a saturated branch factor or empty result list never causes
+/// repeated short-timeout notifications (libtorrent `fe14437e8`).
 pub fn observer_short_timeout<T: Traversal + ?Sized>(
     t: &mut T,
     ctx: &mut NodeCtx<'_>,
     oid: ObserverId,
 ) {
-    if obs(ctx, oid).has_short_timeout() {
+    let o = obs_mut(ctx, oid);
+    if o.has_short_timeout() {
         return;
     }
+    o.flags |= ObserverFlags::SHORT_TIMEOUT;
     failed(t, ctx, oid, true);
 }
 

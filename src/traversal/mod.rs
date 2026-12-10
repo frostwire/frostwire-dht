@@ -459,15 +459,16 @@ mod detached {
         node_failed(ctx, obs);
     }
 
-    /// `observer::short_timeout` with an empty dummy algorithm: tell the
-    /// table once and remember it. (libtorrent forgets to set the flag, so
-    /// it reports every tick; fixed here, see PORTING.md.)
+    /// `observer::short_timeout` with an empty dummy algorithm: record the
+    /// flag so the short timeout is not reported again, without penalizing
+    /// the routing table (only the final timeout counts as a failure;
+    /// libtorrent `fe14437e8`).
     pub(super) fn short_timeout(ctx: &mut NodeCtx<'_>, obs: ObserverId) {
-        match ctx.rpc.observers.get_mut(obs) {
-            Some(o) if !o.has_short_timeout() => o.flags |= ObserverFlags::SHORT_TIMEOUT,
-            _ => return,
+        if let Some(o) = ctx.rpc.observers.get_mut(obs) {
+            if !o.has_short_timeout() {
+                o.flags |= ObserverFlags::SHORT_TIMEOUT;
+            }
         }
-        node_failed(ctx, obs);
     }
 
     /// `observer::abort` with an empty dummy algorithm.

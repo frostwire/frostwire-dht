@@ -428,11 +428,10 @@ fn test_unreachable_takes_only_the_first_match() {
     assert_eq!(w.run(|ctx, _| ctx.rpc_unreachable(ep("10.9.9.9", 1))), None);
 }
 
-/// libtorrent bug, fixed: a ping or announce observer has no traversal
-/// results, so libtorrent never records its short timeout and `tick`
-/// reports it on every tick until the full timeout, each time counting a
-/// routing-table failure (about 15 per dead ping). Here the short timeout is
-/// recorded: one failure for it and one for the final timeout.
+/// Ports `TEST_CASE(rpc_short_timeout_once)` (libtorrent `fe14437e8`): a
+/// detached ping/announce observer records its short timeout once without
+/// counting as a routing-table failure; only the final timeout reports the
+/// node failed.
 #[test]
 fn test_detached_short_timeout_is_reported_once() {
     let mut w = World::v4();
@@ -445,11 +444,13 @@ fn test_detached_short_timeout_is_reported_once() {
         w.advance(Duration::from_secs(1));
         w.tick();
     }
-    assert_eq!(w.table.failed.len(), 1);
-    assert_eq!(w.table.failed[0], (id, target));
+    assert!(
+        w.table.failed.is_empty(),
+        "short timeout must not penalize the routing table"
+    );
     w.advance(TIMEOUT);
     w.tick();
-    assert_eq!(w.table.failed.len(), 2, "plus the final timeout");
+    assert_eq!(w.table.failed, vec![(id, target)]);
     assert_eq!(w.rpc.num_allocated_observers(), 0);
 }
 
