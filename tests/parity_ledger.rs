@@ -153,27 +153,30 @@ fn collect_rust_tests(tests_dir: &Path) -> BTreeMap<(String, String), bool> {
                 .replace('\\', "/");
             let content = fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            let mut in_test = false;
-            let mut ignored = false;
+            let mut has_test = false;
+            let mut has_ignore = false;
             for raw in content.lines() {
                 let s = raw.trim();
-                if s == "#[test]" || s.starts_with("#[tokio::test") {
-                    in_test = true;
-                    ignored = false;
-                } else if in_test && s.starts_with("#[ignore") {
-                    ignored = true;
-                } else if in_test {
+                if s.is_empty() || s.starts_with("//") {
+                    continue;
+                }
+                if s.starts_with("#[") {
+                    if s.contains("#[test]") || s.contains("#[tokio::test") {
+                        has_test = true;
+                    }
+                    if s.contains("#[ignore") {
+                        has_ignore = true;
+                    }
+                    continue;
+                }
+                if has_test {
                     if let Some(name) = parse_fn_name(s) {
-                        out.insert((rel.clone(), name.to_string()), ignored);
-                        in_test = false;
-                        ignored = false;
-                    } else if s.is_empty() || s.starts_with("#[") || s.starts_with("//") {
-                        continue;
-                    } else {
-                        in_test = false;
-                        ignored = false;
+                        let entry = out.entry((rel.clone(), name.to_string())).or_insert(false);
+                        *entry |= has_ignore;
                     }
                 }
+                has_test = false;
+                has_ignore = false;
             }
         }
     }

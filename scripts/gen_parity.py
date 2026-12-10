@@ -27,6 +27,7 @@ Usage:
 
 import argparse
 import glob
+import hashlib
 import os
 import re
 import subprocess
@@ -53,6 +54,29 @@ REPORT_END = "<!-- PARITY-REPORT:END -->"
 
 LIBTORRENT_BRANCH = "RC_2_1"
 LIBTORRENT_DEFAULT_REV = "5a3b1433d5201c06b03593309858d35d9356a847"
+
+# Pinned upstream manifest for LIBTORRENT_DEFAULT_REV so offline CI (`--check`
+# without `--libtorrent`) cannot silently pass if upstream rows are deleted
+# from both docs/parity-*.tsv and scripts/parity_*_status.tsv, or if ported
+# rows are quietly converted to n/a. Update only when intentionally re-syncing
+# against a new libtorrent revision via `--libtorrent`.
+UPSTREAM_MANIFEST = {
+    "files": {
+        "count": 54,
+        "na": 0,
+        "sha256": "48088a15bcd15e01b87ea615ee18a28fc01e590e29d818c827214bd14b962e16",
+    },
+    "tests": {
+        "count": 197,
+        "na": 20,
+        "sha256": "abbc28ffb41eb6cfe334b2bf0b646ad575da20a05a7ec8dedcdd67426ed39c46",
+    },
+    "fuzzers": {
+        "count": 9,
+        "na": 0,
+        "sha256": "6a845dff4d7b25ae6861f5e4d5f478702ea81ca1b32d8b64d24d4499f3d8f9c8",
+    },
+}
 
 SUPPORTING_FILES = [
     "include/libtorrent/aux_/bloom_filter.hpp",
@@ -276,9 +300,33 @@ def render_tsv(rows):
     return "\n".join(lines) + "\n"
 
 
+def keys_sha256(keys):
+    return hashlib.sha256(("\n".join(keys) + "\n").encode("utf-8")).hexdigest()
+
+
+def verify_manifest(scope, rows, failures):
+    expected = UPSTREAM_MANIFEST[scope]
+    keys = [k for k, _, _ in rows]
+    stats = count_rows(rows)
+    if len(keys) != expected["count"]:
+        failures.append(
+            f"{scope}: upstream key count {len(keys)} != pinned {expected['count']}"
+        )
+    digest = keys_sha256(keys)
+    if digest != expected["sha256"]:
+        failures.append(
+            f"{scope}: upstream key digest {digest} != pinned {expected['sha256']} "
+            f"(update UPSTREAM_MANIFEST only when re-syncing via --libtorrent)"
+        )
+    if stats["na"] != expected["na"]:
+        failures.append(
+            f"{scope}: n/a count {stats['na']} != pinned {expected['na']} "
+            f"(update UPSTREAM_MANIFEST only after reviewing n/a justifications)"
+        )
+
+
 def render_badge(combined):
-    pct_int = int(combined["pct"]) if combined["todo"] == 0 else int(combined["pct"])
-    pct_label = f"{pct_int}%" if combined["todo"] == 0 else f"{combined['pct']:.1f}%"
+    pct_label = f"{int(combined['pct'])}%" if combined["todo"] == 0 else f"{combined['pct']:.1f}%"
     pct_url = pct_label.replace("%", "%25")
     color = badge_color(combined["pct"], combined["todo"])
     return (
@@ -508,6 +556,9 @@ def main():
 
     if args.check:
         failures = list(errors)
+        verify_manifest("files", file_rows, failures)
+        verify_manifest("tests", test_rows, failures)
+        verify_manifest("fuzzers", fuzzer_rows, failures)
         check_file_matches(FILES_OUT, expected_files_tsv, failures)
         check_file_matches(TESTS_OUT, expected_tests_tsv, failures)
         check_file_matches(FUZZERS_OUT, expected_fuzzers_tsv, failures)
