@@ -110,6 +110,75 @@ fn test_counters_follow_traffic() {
     assert_eq!(counters.bytes_out, sent[0].len() as u64);
     let node = dht.node_counters();
     assert!(node.ping_in == 1, "the ping was counted: {node:?}");
+
+    // Seed one live peer in a distinct /24 (so restrict_routing_ips accepts it)
+    // and exercise outbound queries so every outbound counter is verified.
+    let peer = ep("5.5.5.5", 4001);
+    let peer_id = frostwire_dht::Sha1Hash([0x22; 20]);
+    dht.node_mut(socket)
+        .expect("node")
+        .table_mut()
+        .node_seen(peer_id, peer, 10, now());
+
+    let ih = frostwire_dht::Sha1Hash([0x33; 20]);
+    let _ = dht.announce(
+        ih,
+        6881,
+        frostwire_dht::announce_flags::AnnounceFlags::EMPTY,
+        now(),
+    );
+    let reqs = transmitted(&mut dht);
+    assert!(!reqs.is_empty());
+    // Reply to the get_peers with a write token so announce_peer is dispatched.
+    let mut r = Entry::dict();
+    r.set("id", peer_id.0);
+    r.set("token", b"tok1".to_vec());
+    let mut reply = Entry::dict();
+    let tid = frostwire_dht::bencode::decode(&reqs[0])
+        .unwrap()
+        .dict_find_string_value(b"t", b"")
+        .to_vec();
+    reply.set("t", tid);
+    reply.set("y", "r");
+    reply.set("r", r);
+    dht.incoming_packet(socket, peer, &reply.encode(), now());
+    let _ = transmitted(&mut dht);
+
+    let _ = dht.put_immutable_item(Entry::from("val"), now());
+    let get_reqs = transmitted(&mut dht);
+    assert!(!get_reqs.is_empty());
+    let mut r = Entry::dict();
+    r.set("id", peer_id.0);
+    r.set("token", b"tok2".to_vec());
+    let mut reply = Entry::dict();
+    let tid = frostwire_dht::bencode::decode(&get_reqs[0])
+        .unwrap()
+        .dict_find_string_value(b"t", b"")
+        .to_vec();
+    reply.set("t", tid);
+    reply.set("y", "r");
+    reply.set("r", r);
+    dht.incoming_packet(socket, peer, &reply.encode(), now());
+    let _ = transmitted(&mut dht);
+
+    let _ = dht.sample_infohashes(peer, ih, now());
+    let _ = transmitted(&mut dht);
+
+    let mut ping_req = Entry::dict();
+    ping_req.set("q", "ping");
+    let _ = dht.direct_request(peer, ping_req, now());
+    let _ = transmitted(&mut dht);
+
+    let node = dht.node_counters();
+    assert!(node.get_peers_out >= 1, "get_peers_out: {node:?}");
+    assert!(node.announce_peer_out >= 1, "announce_peer_out: {node:?}");
+    assert!(node.get_out >= 1, "get_out: {node:?}");
+    assert!(node.put_out >= 1, "put_out: {node:?}");
+    assert!(
+        node.sample_infohashes_out >= 1,
+        "sample_infohashes_out: {node:?}"
+    );
+    assert!(node.ping_out >= 1, "ping_out: {node:?}");
 }
 
 /// Nodes and storage are reachable by socket; an unknown socket has none.

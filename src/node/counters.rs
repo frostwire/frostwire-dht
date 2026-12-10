@@ -64,6 +64,10 @@ pub struct NodeCounters {
     pub get_peers_out: u64,
     /// `counters::dht_announce_peer_out`.
     pub announce_peer_out: u64,
+    /// `counters::dht_get_out`.
+    pub get_out: u64,
+    /// `counters::dht_put_out`.
+    pub put_out: u64,
     /// `counters::dht_sample_infohashes_out`.
     pub sample_infohashes_out: u64,
 }
@@ -91,6 +95,8 @@ impl NodeCounters {
             ping_out,
             get_peers_out,
             announce_peer_out,
+            get_out,
+            put_out,
             sample_infohashes_out
         );
     }

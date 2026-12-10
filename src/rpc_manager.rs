@@ -284,6 +284,9 @@ impl NodeCtx<'_> {
         if !self.transport.send_packet(&e, target) {
             return false;
         }
+        if let Some(Entry::Str(q)) = e.get("q") {
+            self.record_outbound_query(q);
+        }
         self.rpc.observers.acquire(obs);
         let seq = self.rpc.next_sequence;
         self.rpc.next_sequence += 1;

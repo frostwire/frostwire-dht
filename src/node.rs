@@ -310,6 +310,7 @@ impl Node {
             table,
             rpc,
             traversals,
+            counters,
             id_secret,
             ..
         } = self;
@@ -324,7 +325,8 @@ impl Node {
             &mut *env.rng,
             &mut *env.events,
             *id_secret,
-        );
+        )
+        .with_counters(counters);
         if let Some(filter) = env.ip_filter {
             ctx = ctx.with_ip_filter(filter);
         }
@@ -521,13 +523,11 @@ impl Node {
         let mut e = Entry::dict();
         if full {
             e.set("q", "ping");
-            self.counters.ping_out += 1;
         } else {
             e.set("q", "get_peers");
             let mut args = Entry::dict();
             args.set("info_hash", target.0);
             e.set("a", args);
-            self.counters.get_peers_out += 1;
         }
         self.with_ctx(env, |ctx, _| {
             ctx.invoke_detached(ObserverKind::Ping, id, ep, e);
@@ -640,7 +640,6 @@ impl Node {
         target: NodeId,
         tag: Option<u64>,
     ) {
-        self.counters.sample_infohashes_out += 1;
         self.spawn_tracked(env, tag, |ctx| sample_infohashes(ctx, ep, target));
     }
 

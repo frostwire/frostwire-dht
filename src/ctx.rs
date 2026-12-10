@@ -23,6 +23,7 @@ use std::net::{IpAddr, SocketAddr};
 
 use crate::events::Event;
 use crate::net::Protocol;
+use crate::node::counters::NodeCounters;
 use crate::node_id::{IdSecret, NodeId};
 use crate::rng::Rng;
 use crate::rpc_manager::RpcManager;
@@ -94,6 +95,7 @@ pub struct NodeCtx<'a> {
     /// The per-node secret behind `make_id_secret` / `generate_secret_id`.
     pub id_secret: IdSecret,
     ip_filter: Option<IpFilter<'a>>,
+    counters: Option<&'a mut NodeCounters>,
     followups: Vec<Box<dyn Traversal>>,
     pings: Vec<SocketAddr>,
 }
@@ -127,8 +129,32 @@ impl<'a> NodeCtx<'a> {
             events,
             id_secret,
             ip_filter: None,
+            counters: None,
             followups: Vec::new(),
             pings: Vec::new(),
+        }
+    }
+
+    /// Attaches the node's outbound message counters so every query dispatched
+    /// through [`NodeCtx::invoke`] increments the matching `*_out` counter.
+    #[must_use]
+    pub fn with_counters(mut self, counters: &'a mut NodeCounters) -> Self {
+        self.counters = Some(counters);
+        self
+    }
+
+    pub(crate) fn record_outbound_query(&mut self, query: &[u8]) {
+        let Some(c) = self.counters.as_deref_mut() else {
+            return;
+        };
+        match query {
+            b"ping" => c.ping_out += 1,
+            b"get_peers" => c.get_peers_out += 1,
+            b"announce_peer" => c.announce_peer_out += 1,
+            b"get" => c.get_out += 1,
+            b"put" => c.put_out += 1,
+            b"sample_infohashes" => c.sample_infohashes_out += 1,
+            _ => {}
         }
     }
 
