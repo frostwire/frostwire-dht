@@ -1,6 +1,6 @@
 # Makefile
 # Sections below: build and verify, dependencies and coverage, benchmarks, soak, fuzzing.
-.PHONY: build release clean fmt fmt-check check test doc help tasks clippy publish publish-dry-run ci msrv deny clippy-security coverage coverage-branch coverage-open bench bench-json bench-baseline bench-compare soak fuzz-build fuzz-targets fuzz-replay fuzz fuzz-cmin
+.PHONY: build release clean fmt fmt-check check test doc help tasks clippy publish publish-dry-run ci parity parity-check msrv deny clippy-security coverage coverage-branch coverage-open bench bench-json bench-baseline bench-compare soak fuzz-build fuzz-targets fuzz-replay fuzz fuzz-cmin
 
 default: help
 CARGO_CMD=/usr/bin/env cargo
@@ -42,7 +42,15 @@ build: ## Build the crate in release mode, then sweep stale artifacts
 release: fmt check clippy build test doc ## Perform a full release (fmt, check, clippy, build, test, doc)
 
 # What CI runs: verifies formatting instead of rewriting it
-ci: fmt-check check clippy test doc ## Verification-only pipeline (no source rewrites)
+ci: fmt-check check clippy test doc parity-check ## Verification-only pipeline (no source rewrites)
+
+# LibTorrent RC_2_1 DHT parity ledger (docs/PARITY.md, docs/parity-*.tsv, README.md).
+LIBTORRENT_DIR?=../rlibtorrent/vendor/libtorrent
+parity: ## Regenerate docs/PARITY.md, docs/parity-*.tsv and README.md from LIBTORRENT_DIR
+	python3 scripts/gen_parity.py --libtorrent $(LIBTORRENT_DIR)
+
+parity-check: ## Fail if parity ledger or README badge/report is stale or below 100%
+	python3 scripts/gen_parity.py --check --require-100
 
 # Check the rust-version claim in Cargo.toml (needs rustup and the toolchain)
 msrv: ## Type-check on the minimum supported Rust version (MSRV, default 1.88)

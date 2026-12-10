@@ -45,6 +45,7 @@ jobs:
       - run: make clippy
       - run: make test
       - run: make doc
+      - run: make parity-check
 
   msrv:
     # Guards the rust-version claim in Cargo.toml.
