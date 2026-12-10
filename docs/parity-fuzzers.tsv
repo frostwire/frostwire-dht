@@ -1,0 +1,10 @@
+key	status	detail
+fuzzers/src/bdecode_entry.cpp	ported	fuzz/fuzz_targets/bdecode.rs
+fuzzers/src/bdecode_node.cpp	ported	fuzz/fuzz_targets/bdecode.rs
+fuzzers/src/dht_get_item_reply.cpp	ported	fuzz/fuzz_targets/traversal_replies.rs
+fuzzers/src/dht_get_peers_reply.cpp	ported	fuzz/fuzz_targets/traversal_replies.rs
+fuzzers/src/dht_node.cpp	ported	fuzz/fuzz_targets/node_incoming.rs, fuzz/fuzz_targets/message_parse.rs
+fuzzers/src/dht_node_responses.cpp	ported	fuzz/fuzz_targets/dht_ops.rs, fuzz/fuzz_targets/traversal_replies.rs
+fuzzers/src/dht_put_item_request.cpp	ported	fuzz/fuzz_targets/put_item_request.rs, fuzz/fuzz_targets/item_verify.rs
+fuzzers/src/dht_sample_infohashes_reply.cpp	ported	fuzz/fuzz_targets/traversal_replies.rs
+fuzzers/src/ed25519.cpp	ported	fuzz/fuzz_targets/ed25519.rs

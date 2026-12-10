@@ -1,0 +1,59 @@
+# Hand-maintained parity status for libtorrent RC_2_1 DHT source and header files.
+# Format: LIBTORRENT_PATH <TAB> STATUS <TAB> RUST_PATHS_OR_REASON
+# STATUS is one of: ported, n/a, todo.
+# For ported rows, column 3 is a comma-separated list of existing Rust files under src/
+# (optional trailing note after " -- ").
+include/libtorrent/aux_/bloom_filter.hpp	ported	src/bloom_filter.rs
+include/libtorrent/aux_/socket_io.hpp	ported	src/net.rs
+include/libtorrent/bdecode.hpp	ported	src/bencode/bdecode.rs, src/bencode/mod.rs
+include/libtorrent/bencode.hpp	ported	src/bencode/entry.rs, src/bencode/mod.rs
+include/libtorrent/entry.hpp	ported	src/bencode/entry.rs
+include/libtorrent/kademlia/announce_flags.hpp	ported	src/announce_flags.rs
+include/libtorrent/kademlia/dht_observer.hpp	ported	src/events.rs
+include/libtorrent/kademlia/dht_settings.hpp	ported	src/settings.rs
+include/libtorrent/kademlia/dht_state.hpp	ported	src/dht_state.rs
+include/libtorrent/kademlia/dht_storage.hpp	ported	src/storage.rs
+include/libtorrent/kademlia/dht_tracker.hpp	ported	src/tracker.rs, src/tracker/ops.rs, src/tracker/prefilter.rs, src/tracker/quota.rs
+include/libtorrent/kademlia/direct_request.hpp	ported	src/traversal/direct_request.rs
+include/libtorrent/kademlia/dos_blocker.hpp	ported	src/dos_blocker.rs
+include/libtorrent/kademlia/ed25519.hpp	ported	src/ed25519.rs
+include/libtorrent/kademlia/find_data.hpp	ported	src/traversal/find_data.rs
+include/libtorrent/kademlia/get_item.hpp	ported	src/traversal/get_item.rs
+include/libtorrent/kademlia/get_peers.hpp	ported	src/traversal/get_peers.rs
+include/libtorrent/kademlia/io.hpp	ported	src/net.rs
+include/libtorrent/kademlia/item.hpp	ported	src/item.rs
+include/libtorrent/kademlia/msg.hpp	ported	src/msg.rs
+include/libtorrent/kademlia/node.hpp	ported	src/node.rs, src/node/counters.rs, src/node/query.rs, src/node/tokens.rs, src/transport.rs
+include/libtorrent/kademlia/node_entry.hpp	ported	src/node_entry.rs
+include/libtorrent/kademlia/node_id.hpp	ported	src/node_id.rs, src/sha1_hash.rs
+include/libtorrent/kademlia/observer.hpp	ported	src/observer.rs
+include/libtorrent/kademlia/put_data.hpp	ported	src/traversal/put_data.rs
+include/libtorrent/kademlia/refresh.hpp	ported	src/traversal/refresh.rs
+include/libtorrent/kademlia/routing_table.hpp	ported	src/routing_table.rs
+include/libtorrent/kademlia/rpc_manager.hpp	ported	src/rpc_manager.rs, src/ctx.rs
+include/libtorrent/kademlia/sample_infohashes.hpp	ported	src/traversal/sample_infohashes.rs
+include/libtorrent/kademlia/traversal_algorithm.hpp	ported	src/traversal/algorithm.rs, src/traversal/mod.rs
+include/libtorrent/kademlia/types.hpp	ported	src/types.rs
+src/bdecode.cpp	ported	src/bencode/bdecode.rs
+src/bloom_filter.cpp	ported	src/bloom_filter.rs
+src/entry.cpp	ported	src/bencode/entry.rs
+src/kademlia/dht_settings.cpp	ported	src/settings.rs
+src/kademlia/dht_state.cpp	ported	src/dht_state.rs
+src/kademlia/dht_storage.cpp	ported	src/storage.rs
+src/kademlia/dht_tracker.cpp	ported	src/tracker.rs, src/tracker/ops.rs, src/tracker/prefilter.rs, src/tracker/quota.rs
+src/kademlia/dos_blocker.cpp	ported	src/dos_blocker.rs
+src/kademlia/ed25519.cpp	ported	src/ed25519.rs
+src/kademlia/find_data.cpp	ported	src/traversal/find_data.rs
+src/kademlia/get_item.cpp	ported	src/traversal/get_item.rs
+src/kademlia/get_peers.cpp	ported	src/traversal/get_peers.rs
+src/kademlia/item.cpp	ported	src/item.rs
+src/kademlia/msg.cpp	ported	src/msg.rs
+src/kademlia/node.cpp	ported	src/node.rs, src/node/counters.rs, src/node/query.rs, src/node/tokens.rs
+src/kademlia/node_entry.cpp	ported	src/node_entry.rs
+src/kademlia/node_id.cpp	ported	src/node_id.rs, src/sha1_hash.rs
+src/kademlia/put_data.cpp	ported	src/traversal/put_data.rs
+src/kademlia/refresh.cpp	ported	src/traversal/refresh.rs
+src/kademlia/routing_table.cpp	ported	src/routing_table.rs
+src/kademlia/rpc_manager.cpp	ported	src/rpc_manager.rs, src/ctx.rs
+src/kademlia/sample_infohashes.cpp	ported	src/traversal/sample_infohashes.rs
+src/kademlia/traversal_algorithm.cpp	ported	src/traversal/algorithm.rs, src/traversal/mod.rs

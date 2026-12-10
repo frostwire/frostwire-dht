@@ -1,6 +1,6 @@
 # frostwire-dht
 
-[![docs](https://docs.frostwire.com/badges/dht.svg)](https://docs.frostwire.com/dht/coverage/)
+[![docs](https://docs.frostwire.com/badges/dht.svg)](https://docs.frostwire.com/dht/coverage/) <!-- PARITY-BADGE:START -->[![LibTorrent DHT parity 100%](https://img.shields.io/badge/LibTorrent_DHT_parity-100%25-brightgreen)](docs/PARITY.md)<!-- PARITY-BADGE:END -->
 
 The BitTorrent Mainline DHT as a **sans-IO Rust library**, ported from
 [libtorrent](https://github.com/arvidn/libtorrent)'s Kademlia implementation
@@ -74,8 +74,22 @@ memory, deterministically.
 `cargo test --release --features tokio-driver --test live -- --ignored
 --nocapture` checks interoperability against the real Mainline DHT.
 
-**Status:** under construction. [docs/PORTING.md](docs/PORTING.md) maps every
-libtorrent source file and test case to its Rust module and says what is done.
+## LibTorrent Parity
+
+<!-- PARITY-REPORT:START -->
+Tracked against libtorrent `RC_2_1` (`5a3b1433d`) by [`scripts/gen_parity.py`](scripts/gen_parity.py) and gated at 100% in CI (`make parity-check` + [`tests/parity_ledger.rs`](tests/parity_ledger.rs)).
+
+| Scope | Ported | N/A (justified) | Todo | Parity |
+|---|---:|---:|---:|---:|
+| Source & header files | 54 | 0 | 0 | 100% |
+| Unit & simulation tests (`TORRENT_TEST`) | 177 | 20 | 0 | 100% |
+| Fuzz targets (`fuzzers/src/`) | 9 | 0 | 0 | 100% |
+| **Total** | **240** | **20** | **0** | **100%** |
+
+Full row-by-row ledger: [docs/PARITY.md](docs/PARITY.md).
+<!-- PARITY-REPORT:END -->
+
+[docs/PORTING.md](docs/PORTING.md) documents the work-package contracts, module mapping, and intentional divergences from libtorrent.
 
 ## Engineering
 
@@ -107,8 +121,8 @@ BSD-3-Clause. This crate is a derivative work of libtorrent
 libtorrent's copyright notice is retained in [LICENSE](LICENSE) next to
 "Copyright (c) 2026 CloudLLM-ai contributors". See [NOTICE](NOTICE). The
 C++ source is not vendored: this is a fresh Rust implementation following
-the same algorithms, with per-module provenance (libtorrent file and commit
-`86d573f2631b0162d3cca5e257217eaf530fdcba`) in each module's rustdoc.
+the same algorithms, with per-module provenance (libtorrent `RC_2_1`, synced to
+commit `5a3b1433d5201c06b03593309858d35d9356a847`) in each module's rustdoc.
 
 Documentation: [docs.frostwire.com/dht](https://docs.frostwire.com/dht/latest/)
 (adapted from libtorrent, BSD-3-Clause, (c) Arvid Norberg and contributors) and
