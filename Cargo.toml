@@ -10,7 +10,7 @@ readme = "README.md"
 keywords = ["dht", "kademlia", "bittorrent", "p2p", "bep44"]
 categories = ["network-programming", "algorithms"]
 rust-version = "1.88"
-exclude = ["/target", "/.github", "/fuzz", "/skills", "/scripts", "/docs/parity-*.tsv", "/tests/parity_ledger.rs"]
+exclude = ["/target", "/.github", "/fuzz", "/skills", "/scripts", "/docs/parity-*.tsv", "/tests/parity_ledger.rs", "/AGENTS.md"]
 
 # docs.rs documents the tokio driver too.
 # The library has no benchmarks of its own: `cargo bench` must not run its unit-test harness, which
