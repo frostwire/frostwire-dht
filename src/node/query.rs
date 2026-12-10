@@ -138,19 +138,18 @@ const ANNOUNCE_DESC: [KeyDesc; 6] = [
     KeyDesc::new("implied_port", Some(NodeKind::Int), 0, KeyFlags::OPTIONAL),
 ];
 
+const OPT_STRICT: KeyFlags = KeyFlags::OPTIONAL.or(KeyFlags::REJECT_INVALID);
+
 const PUT_DESC: [KeyDesc; 7] = [
     KeyDesc::new("token", Some(NodeKind::Str), 0, KeyFlags::NONE),
     KeyDesc::new("v", None, 0, KeyFlags::NONE),
-    KeyDesc::new("seq", Some(NodeKind::Int), 0, KeyFlags::OPTIONAL),
-    KeyDesc::new("k", Some(NodeKind::Str), PublicKey::LEN, KeyFlags::OPTIONAL),
-    KeyDesc::new(
-        "sig",
-        Some(NodeKind::Str),
-        Signature::LEN,
-        KeyFlags::OPTIONAL,
-    ),
-    KeyDesc::new("cas", Some(NodeKind::Int), 0, KeyFlags::OPTIONAL),
-    KeyDesc::new("salt", Some(NodeKind::Str), 0, KeyFlags::OPTIONAL),
+    // A malformed mutable field must not turn the message into an immutable
+    // put, nor silently disable the CAS check (libtorrent 2c6c4c73e).
+    KeyDesc::new("seq", Some(NodeKind::Int), 0, OPT_STRICT),
+    KeyDesc::new("k", Some(NodeKind::Str), PublicKey::LEN, OPT_STRICT),
+    KeyDesc::new("sig", Some(NodeKind::Str), Signature::LEN, OPT_STRICT),
+    KeyDesc::new("cas", Some(NodeKind::Int), 0, OPT_STRICT),
+    KeyDesc::new("salt", Some(NodeKind::Str), 0, OPT_STRICT),
 ];
 
 const GET_DESC: [KeyDesc; 3] = [
@@ -408,6 +407,19 @@ fn put(
         .map_err(|r| invalid(env, r))?;
     env.counters.put_in += 1;
 
+    let pk = keys[3].and_then(|n| PublicKey::from_slice(n.string_value()));
+    let sig = keys[4].and_then(|n| Signature::from_slice(n.string_value()));
+    let seq = keys[2].map(|n| SequenceNumber(n.int_value()));
+    let mutable = match (pk, sig, seq) {
+        (Some(pk), Some(sig), Some(seq)) => Some((pk, sig, seq)),
+        (None, None, None) => None,
+        // Any partial subset of mutable fields (`k`, `seq`, `sig`) is invalid
+        // and must never fall back to an immutable put (libtorrent 2c6c4c73e).
+        _ => {
+            return Err(invalid(env, Rejection::protocol("incomplete mutable put")));
+        }
+    };
+
     let value = keys[1].map_or(&b""[..], Node::data_section);
     if value.len() > MAX_ITEM_SIZE || value.is_empty() {
         return Err(invalid(
@@ -422,18 +434,6 @@ fn put(
             Rejection::new(ErrorCode::SaltTooBig, "salt too big"),
         ));
     }
-    let pk = keys[3].and_then(|n| PublicKey::from_slice(n.string_value()));
-    let sig = keys[4].and_then(|n| Signature::from_slice(n.string_value()));
-    let seq = keys[2].map(|n| SequenceNumber(n.int_value()));
-    let mutable = match (pk, sig, seq) {
-        (Some(pk), Some(sig), Some(seq)) => Some((pk, sig, seq)),
-        // A key without the rest is not an immutable put either; see the
-        // module documentation.
-        (Some(_), _, _) => {
-            return Err(invalid(env, Rejection::protocol("incomplete mutable put")));
-        }
-        _ => None,
-    };
     let target = mutable.as_ref().map_or_else(
         || Sha1Hash::of(value),
         |(pk, _, _)| item_target_id(salt, pk),

@@ -202,7 +202,9 @@ pub struct KeyFlags(u8);
 impl KeyFlags {
     /// No flags.
     pub const NONE: Self = Self(0);
-    /// The key may be absent without failing the parse.
+    /// The key may be absent without failing the parse. If it is present with
+    /// the wrong type or size, it is treated as absent unless
+    /// [`KeyFlags::REJECT_INVALID`] is also set.
     pub const OPTIONAL: Self = Self(1);
     /// The key is a dictionary whose children follow in the table, up to and
     /// including the next entry flagged [`KeyFlags::LAST_CHILD`]. Nestable.
@@ -211,6 +213,10 @@ impl KeyFlags {
     pub const LAST_CHILD: Self = Self(4);
     /// `size` means "length must be a multiple of", not "exactly".
     pub const SIZE_DIVISIBLE: Self = Self(8);
+    /// An optional key that is present with the wrong type or size fails
+    /// parsing with [`VerifyError::InvalidValue`] instead of being treated as
+    /// absent (libtorrent `key_desc_t::reject_invalid`).
+    pub const REJECT_INVALID: Self = Self(16);
 
     /// The union of two flag sets, usable in `const` contexts.
     #[must_use]
@@ -271,10 +277,11 @@ pub enum VerifyError {
     /// The message is not a dictionary.
     #[error("not a dictionary")]
     NotADictionary,
-    /// A required key is missing (or has the wrong type).
+    /// A required key is missing.
     #[error("missing '{0}' key")]
     MissingKey(&'static str),
-    /// A string key has an invalid length.
+    /// A required key, or an optional key flagged [`KeyFlags::REJECT_INVALID`],
+    /// has the wrong bencode type or an invalid string length.
     #[error("invalid value for '{0}'")]
     InvalidValue(&'static str),
     /// The table has more `LAST_CHILD` rows than `PARSE_CHILDREN` rows: a
@@ -286,9 +293,9 @@ pub enum VerifyError {
 /// Looks up the keys described by `desc` in `message`, returning one slot
 /// per row in table order (libtorrent `verify_message`).
 ///
-/// A slot is `None` for an optional key that is absent, has the wrong type,
-/// or (for a string) has an invalid size, and for every child of an absent
-/// optional dictionary.
+/// A slot is `None` for an optional key that is absent, has the wrong type
+/// or invalid string size (unless [`KeyFlags::REJECT_INVALID`] is set), and
+/// for every child of an absent optional dictionary.
 ///
 /// # Errors
 ///
@@ -323,30 +330,26 @@ pub fn verify_message<'m, 'a>(
         let k = &desc[i];
         let cur = *stack.last().expect("the stack always holds the root");
         let mut found = cur.dict_find(k.name.as_bytes());
-        if let (Some(n), Some(kind)) = (found, k.kind) {
-            if n.kind() != kind {
-                found = None;
-            }
-        }
         let optional = k.flags.contains(KeyFlags::OPTIONAL);
-        if found.is_none() && !optional {
-            return Err(VerifyError::MissingKey(k.name));
-        }
         if let Some(n) = found {
-            if k.size > 0 && k.kind == Some(NodeKind::Str) {
+            let mut invalid = k.kind.is_some_and(|kind| n.kind() != kind);
+            if !invalid && k.size > 0 && k.kind == Some(NodeKind::Str) {
                 let len = n.string_length();
-                let invalid = if k.flags.contains(KeyFlags::SIZE_DIVISIBLE) {
+                invalid = if k.flags.contains(KeyFlags::SIZE_DIVISIBLE) {
                     len % k.size != 0
                 } else {
                     len != k.size
                 };
-                if invalid {
-                    found = None;
-                    if !optional {
-                        return Err(VerifyError::InvalidValue(k.name));
-                    }
-                }
             }
+            if invalid {
+                if !optional || k.flags.contains(KeyFlags::REJECT_INVALID) {
+                    return Err(VerifyError::InvalidValue(k.name));
+                }
+                // A malformed optional key is treated as absent.
+                found = None;
+            }
+        } else if !optional {
+            return Err(VerifyError::MissingKey(k.name));
         }
         ret[i] = found;
         if k.flags.contains(KeyFlags::PARSE_CHILDREN) {

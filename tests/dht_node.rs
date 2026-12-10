@@ -1123,6 +1123,136 @@ mod put_errors {
         assert_eq!(rd.dict_find(b"v").unwrap().data_section(), b"4:real");
         assert_eq!(rd.dict_find_string_value(b"sig", b""), &sig.0);
     }
+
+    /// Ports the invalid-PUT assertions added to `TEST_CASE(put_v4)` /
+    /// `TEST_CASE(put_v6)` in libtorrent `2c6c4c73e`: partial mutable fields
+    /// (`seq`-only, `sig`-only, `seq+sig`, `k+seq` with an immutable token) and
+    /// malformed optional fields (truncated `k`/`sig`, wrong-type `cas`/`salt`)
+    /// must be rejected with error 203 and must never store an immutable item
+    /// or bypass CAS.
+    #[test]
+    fn test_put_rejects_partial_and_malformed_mutable_fields() {
+        let mut t = Fixture::new(ep("10.0.0.1", 20));
+        let (pk, sk) = create_keypair(&create_seed(&mut TestRng::new(9)));
+        let unstored = Entry::from("unstored-value");
+        let imm_target = frostwire_dht::item::immutable_item_target_id(&unstored.encode());
+        let imm_token = get_token(&mut t, &imm_target);
+
+        let send_raw_put = |t: &mut Fixture, mut a: Entry| -> (Option<(i64, String)>, bool) {
+            a.set("id", [b'i'; 20]);
+            let mut msg = Entry::dict();
+            msg.set("a", a);
+            msg.set("q", "put");
+            msg.set("t", "aa");
+            msg.set("y", "q");
+            t.deliver(t.source, &msg.encode());
+            let r = t.sock.take_packet(t.source).expect("a response");
+            let err = code_text(&Encoded::from_entry(&r));
+            let g = t
+                .request("get", &MsgArgs::new().target(&imm_target))
+                .expect("get response");
+            let stored = g
+                .node()
+                .dict_find_dict(b"r")
+                .and_then(|rd| rd.dict_find(b"v"))
+                .is_some();
+            (err, stored)
+        };
+
+        // 1. Immutable token + k + seq (missing sig) -> 203 incomplete mutable put, not stored
+        let mut a = Entry::dict();
+        a.set("token", imm_token.clone());
+        a.set("v", unstored.clone());
+        a.set("k", pk.0);
+        a.set("seq", 1i64);
+        let (err, stored) = send_raw_put(&mut t, a);
+        assert_eq!(err, Some((203, "incomplete mutable put".to_owned())));
+        assert!(!stored);
+
+        // 2. seq-only (without k or sig) -> 203 incomplete mutable put, not stored
+        let mut a = Entry::dict();
+        a.set("token", imm_token.clone());
+        a.set("v", unstored.clone());
+        a.set("seq", 1i64);
+        let (err, stored) = send_raw_put(&mut t, a);
+        assert_eq!(err, Some((203, "incomplete mutable put".to_owned())));
+        assert!(!stored);
+
+        // 3. sig-only (without k or seq) -> 203 incomplete mutable put, not stored
+        let sig = sign_mutable_item(&unstored.encode(), b"", SequenceNumber(1), &pk, &sk);
+        let mut a = Entry::dict();
+        a.set("token", imm_token.clone());
+        a.set("v", unstored.clone());
+        a.set("sig", sig.0);
+        let (err, stored) = send_raw_put(&mut t, a);
+        assert_eq!(err, Some((203, "incomplete mutable put".to_owned())));
+        assert!(!stored);
+
+        // 4. Truncated signature (63 bytes) -> 203 invalid value for 'sig', not stored
+        let mut a = Entry::dict();
+        a.set("token", imm_token.clone());
+        a.set("v", unstored.clone());
+        a.set("k", pk.0);
+        a.set("seq", 1i64);
+        a.set("sig", vec![b'x'; 63]);
+        let (err, stored) = send_raw_put(&mut t, a);
+        assert_eq!(err, Some((203, "invalid value for 'sig'".to_owned())));
+        assert!(!stored);
+
+        // 5. Truncated key (31 bytes) -> 203 invalid value for 'k', not stored
+        let mut a = Entry::dict();
+        a.set("token", imm_token.clone());
+        a.set("v", unstored.clone());
+        a.set("k", vec![b'k'; 31]);
+        a.set("seq", 1i64);
+        a.set("sig", sig.0);
+        let (err, stored) = send_raw_put(&mut t, a);
+        assert_eq!(err, Some((203, "invalid value for 'k'".to_owned())));
+        assert!(!stored);
+
+        // 6. Malformed `cas` (string instead of int) -> 203 invalid value for 'cas', never bypasses CAS
+        let mut_target = item_target_id(b"", &pk);
+        let mut_token = get_token(&mut t, &mut_target);
+        let v1 = Entry::from("v1");
+        let sig1 = sign_mutable_item(&v1.encode(), b"", SequenceNumber(1), &pk, &sk);
+        assert_eq!(
+            code_text(
+                &t.request(
+                    "put",
+                    &MsgArgs::new()
+                        .token(&mut_token)
+                        .value(v1)
+                        .key(&pk)
+                        .sig(&sig1)
+                        .seq(SequenceNumber(1)),
+                )
+                .expect("initial mutable put"),
+            ),
+            None
+        );
+        let v2 = Entry::from("v2");
+        let sig2 = sign_mutable_item(&v2.encode(), b"", SequenceNumber(2), &pk, &sk);
+        let mut a = Entry::dict();
+        a.set("token", mut_token.clone());
+        a.set("v", v2);
+        a.set("k", pk.0);
+        a.set("seq", 2i64);
+        a.set("sig", sig2.0);
+        a.set("cas", "not-an-int");
+        let (err, _) = send_raw_put(&mut t, a);
+        assert_eq!(err, Some((203, "invalid value for 'cas'".to_owned())));
+
+        // 7. Malformed `salt` (int instead of string) -> 203 invalid value for 'salt'
+        let mut a = Entry::dict();
+        a.set("token", mut_token);
+        a.set("v", Entry::from("v3"));
+        a.set("k", pk.0);
+        a.set("seq", 3i64);
+        a.set("sig", sig2.0);
+        a.set("salt", 42i64);
+        let (err, _) = send_raw_put(&mut t, a);
+        assert_eq!(err, Some((203, "invalid value for 'salt'".to_owned())));
+    }
 }
 
 mod ip_filter {

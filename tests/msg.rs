@@ -93,14 +93,61 @@ fn test_verify_message_not_a_dictionary() {
     );
 }
 
-/// A key of the wrong type is treated as absent.
+/// A required key of the wrong type fails with `InvalidValue` (libtorrent `2c6c4c73e`).
 #[test]
-fn test_verify_message_wrong_type_is_missing() {
+fn test_verify_message_wrong_type_is_invalid_value() {
     let m = decode(b"d1:Ai4ee").unwrap();
     assert_eq!(
         verify_message(&m, &table()).unwrap_err(),
-        VerifyError::MissingKey("A")
+        VerifyError::InvalidValue("A")
     );
+}
+
+/// TEST_CASE `verify_message` (`test_msg5b`-`5e`, libtorrent `2c6c4c73e`):
+/// optional keys with wrong type or size are treated as absent unless
+/// `KeyFlags::REJECT_INVALID` is set, in which case they fail with
+/// `VerifyError::InvalidValue`.
+#[test]
+fn test_verify_message_optional_and_reject_invalid() {
+    // test_msg5b: optional dict `C` has wrong type (string) -> treated as absent
+    let m = decode(b"d1:A4:test1:C3:fooe").unwrap();
+    let r = verify_message(&m, &table()).unwrap();
+    assert!(r[0].is_some());
+    assert!(r[4].is_none());
+    assert!(r[5].is_none());
+    assert!(r[6].is_none());
+
+    let opt_desc = [
+        KeyDesc::new("A", Some(NodeKind::Str), 4, KeyFlags::OPTIONAL),
+        KeyDesc::new("B", Some(NodeKind::Int), 0, KeyFlags::OPTIONAL),
+    ];
+    let strict = KeyFlags::OPTIONAL.or(KeyFlags::REJECT_INVALID);
+    let strict_desc = [
+        KeyDesc::new("A", Some(NodeKind::Str), 4, strict),
+        KeyDesc::new("B", Some(NodeKind::Int), 0, strict),
+    ];
+
+    // test_msg5c: wrong string size
+    let m = decode(b"d1:A3:fooe").unwrap();
+    assert!(verify_message(&m, &opt_desc).unwrap()[0].is_none());
+    assert_eq!(
+        verify_message(&m, &strict_desc).unwrap_err(),
+        VerifyError::InvalidValue("A")
+    );
+
+    // test_msg5d: wrong type
+    let m = decode(b"d1:B3:fooe").unwrap();
+    assert!(verify_message(&m, &opt_desc).unwrap()[1].is_none());
+    assert_eq!(
+        verify_message(&m, &strict_desc).unwrap_err(),
+        VerifyError::InvalidValue("B")
+    );
+
+    // test_msg5e: absent is accepted even with REJECT_INVALID
+    let m = decode(b"d1:C3:fooe").unwrap();
+    let r = verify_message(&m, &strict_desc).unwrap();
+    assert!(r[0].is_none());
+    assert!(r[1].is_none());
 }
 
 /// `SIZE_DIVISIBLE` accepts multiples (the `nodes` string is a multiple of
