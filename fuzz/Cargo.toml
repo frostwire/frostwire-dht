@@ -79,3 +79,17 @@ path = "fuzz_targets/dht_ops.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "put_item_request"
+path = "fuzz_targets/put_item_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ed25519"
+path = "fuzz_targets/ed25519.rs"
+test = false
+doc = false
+bench = false
