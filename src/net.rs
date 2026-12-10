@@ -194,18 +194,24 @@ pub fn read_endpoint_list(n: &Node<'_>) -> Vec<SocketAddr> {
     out
 }
 
-/// `true` for loopback, private, link-local and unique-local addresses
-/// (libtorrent `aux::is_local`): ranges whose "external IP" a remote node
-/// could not have derived a BEP 42 ID from.
+/// `true` for loopback, private, CGNAT (`100.64.0.0/10`), link-local and
+/// unique-local addresses (libtorrent `aux::is_local`): ranges whose
+/// "external IP" a remote node could not have derived a BEP 42 ID from.
+/// IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) are normalized to IPv4 first.
 #[must_use]
 pub fn is_local(addr: IpAddr) -> bool {
-    match addr {
+    let normalized = match addr {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(addr, IpAddr::V4),
+        IpAddr::V4(_) => addr,
+    };
+    match normalized {
         IpAddr::V4(a) => {
             let o = a.octets();
             o[0] == 10
                 || (o[0] == 172 && (o[1] & 0xf0) == 16)
                 || (o[0] == 192 && o[1] == 168)
                 || (o[0] == 169 && o[1] == 254)
+                || (o[0] == 100 && (o[1] & 0xc0) == 64) // RFC 6598 CGNAT 100.64.0.0/10
                 || a.is_loopback()
         }
         IpAddr::V6(a) => {
