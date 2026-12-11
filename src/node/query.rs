@@ -28,7 +28,7 @@ use std::net::SocketAddr;
 use crate::bencode::{Entry, Node, NodeKind};
 use crate::events::Event;
 use crate::item::{item_target_id, verify_mutable_item};
-use crate::kernels::PutVerdict;
+use crate::kernels;
 use crate::msg::{
     error_entry, verify_message, ErrorCode, KeyDesc, KeyFlags, Msg, Query, VerifyError, Want,
 };
@@ -474,23 +474,18 @@ fn put_mutable(
         // critical for avoiding races between writers of one slot.
         // proven in verify/Proof.lean (`mutable_put_verdict_spec`)
         let cas = keys[5].map(|n| n.int_value());
-        match crate::kernels::mutable_put_verdict(
-            true,
-            current.0,
-            cas.is_some(),
-            cas.unwrap_or(0),
-            seq.0,
-        ) {
-            PutVerdict::Store => {}
-            PutVerdict::CasMismatch => {
+        match kernels::mutable_put_verdict(true, current.0, cas.is_some(), cas.unwrap_or(0), seq.0)
+        {
+            kernels::PUT_CAS_MISMATCH => {
                 return Err(Rejection::new(ErrorCode::CasMismatch, "CAS mismatch"));
             }
-            PutVerdict::SequenceTooLow => {
+            kernels::PUT_SEQUENCE_TOO_LOW => {
                 return Err(Rejection::new(
                     ErrorCode::SequenceNumberTooLow,
                     "old sequence number",
                 ));
             }
+            _ => {}
         }
     }
     env.storage

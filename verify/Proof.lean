@@ -57,10 +57,15 @@ private theorem body9_verified :
       (Spec.specs.safety Captured.body_9.identity) :=
   AutoProve.bodyVerified_of_autoVerifyAcyclic rfl rfl rfl
 
+private theorem body10_verified :
+    BodyVerified Captured.program 10 Captured.body_10
+      (Spec.specs.safety Captured.body_10.identity) :=
+  AutoProve.bodyVerified_of_autoVerifyAcyclic rfl rfl rfl
+
 public theorem verify : Expected.claim := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, True.intro⟩
   have hAll : BodiesVerified Captured.program Spec.specs 0 Captured.program.bodies :=
-    ⟨body0_verified, body1_verified, body2_verified, body3_verified, body4_verified, body5_verified, body6_verified, body7_verified, body8_verified, body9_verified, True.intro⟩
+    ⟨body0_verified, body1_verified, body2_verified, body3_verified, body4_verified, body5_verified, body6_verified, body7_verified, body8_verified, body9_verified, body10_verified, True.intro⟩
   intro defId body found
   have hSub := bodiesVerified_getElem hAll defId body found
   rw [Nat.zero_add] at hSub

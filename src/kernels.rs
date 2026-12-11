@@ -159,35 +159,32 @@ pub fn decimal_push(val: i64, digit: i64) -> i64 {
     }
 }
 
-/// The outcome of the sequence-number checks of a BEP 44 mutable `put`.
-pub enum PutVerdict {
-    /// Store the item (it replaces the stored one only when newer).
-    Store,
-    /// The `cas` field does not match the stored sequence number (error 301).
-    CasMismatch,
-    /// The sequence number is lower than the stored one (error 302).
-    SequenceTooLow,
-}
+/// [`mutable_put_verdict`]: store the item (it replaces the stored one only
+/// when newer).
+pub const PUT_STORE: u8 = 0;
+/// [`mutable_put_verdict`]: the `cas` field does not match the stored
+/// sequence number (BEP 44 error 301).
+pub const PUT_CAS_MISMATCH: u8 = 1;
+/// [`mutable_put_verdict`]: the sequence number is lower than the stored one
+/// (BEP 44 error 302).
+pub const PUT_SEQUENCE_TOO_LOW: u8 = 2;
 
 /// The BEP 44 checks of a mutable `put` once its signature verified:
 /// with an item already `stored` at sequence `stored_seq`, a `cas` (when
 /// `has_cas`) must equal `stored_seq`, and `seq` must not be lower than it.
+/// Returns [`PUT_STORE`], [`PUT_CAS_MISMATCH`] or [`PUT_SEQUENCE_TOO_LOW`]
+/// (a code rather than an enum: building an enum value is outside the
+/// verified scalar subset).
 #[must_use]
-pub fn mutable_put_verdict(
-    stored: bool,
-    stored_seq: i64,
-    has_cas: bool,
-    cas: i64,
-    seq: i64,
-) -> PutVerdict {
+pub fn mutable_put_verdict(stored: bool, stored_seq: i64, has_cas: bool, cas: i64, seq: i64) -> u8 {
     if !stored {
-        PutVerdict::Store
+        PUT_STORE
     } else if has_cas && cas != stored_seq {
-        PutVerdict::CasMismatch
+        PUT_CAS_MISMATCH
     } else if stored_seq > seq {
-        PutVerdict::SequenceTooLow
+        PUT_SEQUENCE_TOO_LOW
     } else {
-        PutVerdict::Store
+        PUT_STORE
     }
 }
 

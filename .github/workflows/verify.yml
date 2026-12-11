@@ -53,7 +53,8 @@ jobs:
           path: ~/.cache/anneal
           key: anneal-toolchain-${{ steps.anneal.outputs.version }}
       - name: make verify
-        run: make verify 2>&1 | tee target-verify.log
+        shell: bash
+        run: set -o pipefail; make verify 2>&1 | tee target-verify.log
       - name: Job summary
         if: always()
         run: |
