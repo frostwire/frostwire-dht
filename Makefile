@@ -1,6 +1,6 @@
 # Makefile
 # Sections below: build and verify, dependencies and coverage, benchmarks, soak, fuzzing.
-.PHONY: build release clean fmt fmt-check check test doc help tasks clippy publish publish-dry-run ci parity parity-check msrv deny clippy-security coverage coverage-branch coverage-open bench bench-json bench-baseline bench-compare soak fuzz-build fuzz-targets fuzz-replay fuzz fuzz-cmin
+.PHONY: build release clean fmt fmt-check check test doc help tasks clippy publish publish-dry-run ci parity parity-check msrv deny clippy-security coverage coverage-branch coverage-open bench bench-json bench-baseline bench-compare soak fuzz-build fuzz-targets fuzz-replay fuzz fuzz-cmin verify
 
 default: help
 CARGO_CMD=/usr/bin/env cargo
@@ -27,6 +27,10 @@ BENCH_THRESHOLD?=25
 BENCH_ARGS?=
 # Soak test length in seconds (at least 120; CI runs an hour weekly).
 SOAK_SECONDS?=600
+# Formal verification of src/kernels.rs (docs/verification.md): the pinned Anneal release, and where
+# the receipt and the captured MIR/Lean artifacts go.
+ANNEAL_VERSION?=0.2.0-alpha.17
+ANNEAL_OUT=target/anneal
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Targets
@@ -51,6 +55,19 @@ parity: ## Regenerate docs/PARITY.md, docs/parity-*.tsv and README.md from LIBTO
 
 parity-check: ## Fail if parity ledger or README badge/report is stale or below 100%
 	python3 scripts/gen_parity.py --check --require-100
+
+# Anneal checks the Lean proofs in verify/ against the MIR of src/kernels.rs. It runs on x86-64 Linux
+# only; cargo-anneal and its pinned toolchain (rustc capture, Lean 4) install on first use.
+verify: ## Formally verify src/kernels.rs with Anneal (x86-64 Linux; docs/verification.md)
+	@if [ "$$(uname -s)-$$(uname -m)" != "Linux-x86_64" ]; then \
+		echo "make verify: Anneal $(ANNEAL_VERSION) runs on x86-64 Linux only (CI runs verify.yml); see docs/verification.md"; \
+		exit 2; fi
+	@${CARGO_CMD} anneal --version 2>/dev/null | grep -qF "$(ANNEAL_VERSION)" || \
+		${CARGO_CMD} install --locked cargo-anneal@$(ANNEAL_VERSION)
+	${CARGO_CMD} anneal setup --clear-old </dev/null
+	mkdir -p $(ANNEAL_OUT)
+	${CARGO_CMD} anneal verify --request verify/request.json --receipt-out $(ANNEAL_OUT)/receipt.json \
+		--artifacts $(ANNEAL_OUT)/artifacts --overwrite-artifacts
 
 # Check the rust-version claim in Cargo.toml (needs rustup and the toolchain)
 msrv: ## Type-check on the minimum supported Rust version (MSRV, default 1.88)
