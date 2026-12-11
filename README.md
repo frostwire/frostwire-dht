@@ -114,6 +114,14 @@ benchmarks and a long in-memory churn simulation weekly, and does a weekly
 security review. [docs/ENGINEERING.md](docs/ENGINEERING.md) explains each job,
 its threshold and the `make` target that reproduces it.
 
+The integer decisions the DHT makes on network input (bucket choice and
+capacity, BEP 44 put/get rules, bencode integer parsing, rate-limit
+thresholds) live in `src/kernels.rs` and are formally verified with
+[Anneal](https://github.com/google/anneal): `make verify` (x86-64 Linux, run by
+the `verify` workflow) checks a Lean proof of their exact results for every
+input. [docs/verification.md](docs/verification.md) lists what is proven and
+what is not.
+
 ## License and attribution
 
 BSD-3-Clause. This crate is a derivative work of libtorrent

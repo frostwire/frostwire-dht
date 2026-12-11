@@ -1,5 +1,15 @@
 UNRELEASED
 
+  - fix(routing_table): bucket_limit saturates at usize::MAX instead of
+    overflowing when an extended table multiplies a huge bucket size (it
+    wrapped in release builds and panicked in debug builds). Found by the
+    formal proof below.
+
+  - verify: the integer decisions on network input (bucket index and limit,
+    BEP 44 put/get rules, bencode integer parsing, capacity and ban
+    thresholds) move to src/kernels.rs and are formally verified with Anneal;
+    make verify and the verify workflow check the proof (docs/verification.md).
+
   - security(node): expand DHT write token secrets from 32 bits to 128 bits
     (libtorrent 8674dbba0), keeping the 4-byte wire token format unchanged.
 
