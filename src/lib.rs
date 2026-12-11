@@ -18,6 +18,7 @@ pub mod driver;
 pub mod ed25519;
 pub mod events;
 pub mod item;
+pub mod kernels;
 pub mod msg;
 pub mod net;
 pub mod node;

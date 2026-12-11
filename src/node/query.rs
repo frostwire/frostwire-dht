@@ -28,6 +28,7 @@ use std::net::SocketAddr;
 use crate::bencode::{Entry, Node, NodeKind};
 use crate::events::Event;
 use crate::item::{item_target_id, verify_mutable_item};
+use crate::kernels::PutVerdict;
 use crate::msg::{
     error_entry, verify_message, ErrorCode, KeyDesc, KeyFlags, Msg, Query, VerifyError, Want,
 };
@@ -471,14 +472,25 @@ fn put_mutable(
     if let Some(current) = env.storage.get_mutable_item_seq(&target) {
         // `cas`, when present, must match the stored sequence number:
         // critical for avoiding races between writers of one slot.
-        if keys[5].is_some_and(|cas| current.0 != cas.int_value()) {
-            return Err(Rejection::new(ErrorCode::CasMismatch, "CAS mismatch"));
-        }
-        if current > seq {
-            return Err(Rejection::new(
-                ErrorCode::SequenceNumberTooLow,
-                "old sequence number",
-            ));
+        // proven in verify/Proof.lean (`mutable_put_verdict_spec`)
+        let cas = keys[5].map(|n| n.int_value());
+        match crate::kernels::mutable_put_verdict(
+            true,
+            current.0,
+            cas.is_some(),
+            cas.unwrap_or(0),
+            seq.0,
+        ) {
+            PutVerdict::Store => {}
+            PutVerdict::CasMismatch => {
+                return Err(Rejection::new(ErrorCode::CasMismatch, "CAS mismatch"));
+            }
+            PutVerdict::SequenceTooLow => {
+                return Err(Rejection::new(
+                    ErrorCode::SequenceNumberTooLow,
+                    "old sequence number",
+                ));
+            }
         }
     }
     env.storage

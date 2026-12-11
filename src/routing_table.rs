@@ -88,10 +88,6 @@ const MAX_SPLIT_DEPTH: usize = 50;
 /// possibly malicious bucket is scheduled for re-pinging.
 const REPING_AFTER: Duration = Duration::from_secs(5 * 60);
 
-/// The `bucket_limit` multipliers of the first four buckets when the
-/// extended routing table is on (libtorrent `size_exceptions`).
-const SIZE_EXCEPTIONS: [usize; 4] = [16, 8, 4, 2];
-
 /// An IP filter installed with [`RoutingTable::set_ip_filter`]; returns
 /// `true` when the address is *blocked* (libtorrent `ip_filter::access ==
 /// blocked`).
@@ -716,12 +712,12 @@ impl RoutingTable {
     /// [`DhtSettings::extended_routing_table`] is on.
     #[must_use]
     pub fn bucket_limit(&self, bucket: usize) -> usize {
-        if !self.settings.extended_routing_table {
-            return self.bucket_size;
-        }
-        SIZE_EXCEPTIONS
-            .get(bucket)
-            .map_or(self.bucket_size, |m| self.bucket_size * m)
+        // proven in verify/Proof.lean (`bucket_limit_spec`)
+        crate::kernels::bucket_limit(
+            self.bucket_size,
+            bucket,
+            self.settings.extended_routing_table,
+        )
     }
 
     /// `true` if `bucket` has its maximum of live nodes *and* a full
@@ -895,8 +891,8 @@ impl RoutingTable {
 
     /// The bucket a node ID belongs to; the table must not be empty.
     fn bucket_index_for(&self, id: &NodeId) -> usize {
-        let exp = usize::try_from(distance_exp(&self.id, id)).unwrap_or(0);
-        159usize.saturating_sub(exp).min(self.buckets.len() - 1)
+        // proven in verify/Proof.lean (`bucket_index_spec`)
+        crate::kernels::bucket_index(distance_exp(&self.id, id), self.buckets.len())
     }
 
     /// Like `bucket_index_for` but creates the first bucket when the table

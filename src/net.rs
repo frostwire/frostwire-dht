@@ -13,6 +13,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use crate::bencode::{Entry, Node, NodeKind};
+use crate::kernels;
 use crate::node_id::NodeId;
 use crate::sha1_hash::HASH_LEN;
 
@@ -205,24 +206,10 @@ pub fn is_local(addr: IpAddr) -> bool {
         IpAddr::V4(_) => addr,
     };
     match normalized {
-        IpAddr::V4(a) => {
-            let o = a.octets();
-            o[0] == 10
-                || (o[0] == 172 && (o[1] & 0xf0) == 16)
-                || (o[0] == 192 && o[1] == 168)
-                || (o[0] == 169 && o[1] == 254)
-                || (o[0] == 100 && (o[1] & 0xc0) == 64) // RFC 6598 CGNAT 100.64.0.0/10
-                || a.is_loopback()
-        }
-        IpAddr::V6(a) => {
-            let seg0 = a.segments()[0];
-            a.is_loopback()
-                || (seg0 & 0xffc0) == 0xfe80 // link local
-                || (seg0 & 0xffc0) == 0xfec0 // site local (deprecated)
-                || (seg0 & 0xff0f) == 0xff02 // multicast link-local
-                || (seg0 & 0xff0f) == 0xff05 // multicast site-local
-                || (a.octets()[0] & 0xfe) == 0xfc // unique local
-        }
+        // proven in verify/Proof.lean (`is_local_v4_spec`)
+        IpAddr::V4(a) => kernels::is_local_v4(u32::from(a)),
+        // proven in verify/Proof.lean (`is_local_v6_prefix_spec`)
+        IpAddr::V6(a) => a.is_loopback() || kernels::is_local_v6_prefix(a.segments()[0]),
     }
 }
 

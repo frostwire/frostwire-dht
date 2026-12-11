@@ -59,8 +59,8 @@ pub fn compare_ref(n1: &NodeId, n2: &NodeId, reference: &NodeId) -> bool {
 /// ```
 #[must_use]
 pub fn distance_exp(n1: &NodeId, n2: &NodeId) -> i32 {
-    let clz = i32::try_from(distance(n1, n2).leading_zeros()).expect("at most 160");
-    (159 - clz).max(0)
+    // proven in verify/Proof.lean (`distance_exp_from_clz_spec`)
+    crate::kernels::distance_exp_from_clz(distance(n1, n2).leading_zeros())
 }
 
 /// The smallest [`distance_exp`] from `n1` to any of `ids`; `160` when

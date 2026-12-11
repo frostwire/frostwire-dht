@@ -481,15 +481,13 @@ pub fn parse_int(
         if !c.is_ascii_digit() {
             return (start, Some(BdecodeError::ExpectedDigit));
         }
-        if *val > i64::MAX / 10 {
+        // proven in verify/Proof.lean (`decimal_push_spec`): the exact
+        // `val * 10 + digit`, or `-1` when it does not fit
+        let next = crate::kernels::decimal_push(*val, i64::from(c - b'0'));
+        if next < 0 {
             return (start, Some(BdecodeError::Overflow));
         }
-        *val *= 10;
-        let digit = i64::from(c - b'0');
-        if *val > i64::MAX - digit {
-            return (start, Some(BdecodeError::Overflow));
-        }
-        *val += digit;
+        *val = next;
         start += 1;
     }
     (start, None)

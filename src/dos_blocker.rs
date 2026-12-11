@@ -127,7 +127,8 @@ impl DosBlocker {
     /// The packet count that trips a ban: `rate_limit * 10`, saturating
     /// (libtorrent's `int` product overflows for huge limits).
     fn ban_threshold(&self) -> i32 {
-        self.message_rate_limit.saturating_mul(10)
+        // proven in verify/Proof.lean (`ban_threshold_spec`)
+        crate::kernels::ban_threshold(self.message_rate_limit)
     }
 
     /// The tracked entry for `addr`, if any, else the slot to recycle: the

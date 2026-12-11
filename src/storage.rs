@@ -266,15 +266,8 @@ struct InfohashesSample {
     created: Time,
 }
 
-/// `len >= limit` where `limit` is a (possibly nonsensical) `i32` setting.
-fn at_capacity(len: usize, limit: i32) -> bool {
-    i64::try_from(len).map_or(true, |l| l >= i64::from(limit))
-}
-
-/// A `usize` count as an `i32` counter, saturating.
-fn as_i32(n: usize) -> i32 {
-    i32::try_from(n).unwrap_or(i32::MAX)
-}
+// Proven in verify/Proof.lean (`at_capacity_spec`, `saturating_count_spec`).
+use crate::kernels::{at_capacity, saturating_count as as_i32};
 
 /// The key of the table entry that is the best candidate for removal, i.e.
 /// least important to keep (libtorrent `pick_least_important_item` with
@@ -645,7 +638,8 @@ impl DhtStorage for DefaultStorage {
             return false;
         };
         item.set("seq", Entry::Int(f.seq.0));
-        if force_fill || (SequenceNumber(0) <= seq && seq < f.seq) {
+        // proven in verify/Proof.lean (`get_sends_value_spec`)
+        if crate::kernels::get_sends_value(force_fill, seq.0, f.seq.0) {
             item.set("v", decode_value(&f.base.value));
             item.set("sig", f.sig.0.as_slice());
             item.set("k", f.key.0.as_slice());

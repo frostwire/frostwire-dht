@@ -1546,6 +1546,25 @@ fn test_bucket_limit() {
     assert!((0..6).all(|i| t.bucket_limit(i) == 8));
 }
 
+/// Regression (found by the formal specification of `bucket_limit`, see
+/// docs/verification.md): a huge power-of-two `bucket_size` made
+/// `bucket_size * 16` overflow, a panic in debug builds and a wrapped
+/// (zero) limit in release builds. The limit now saturates.
+#[test]
+fn test_bucket_limit_saturates() {
+    let s = DhtSettings {
+        extended_routing_table: true,
+        ..DhtSettings::default()
+    };
+    let size = 1usize << (usize::BITS - 2);
+    let t = v4_table(Sha1Hash::MIN, size, &s);
+    let limits: Vec<_> = (0..6).map(|i| t.bucket_limit(i)).collect();
+    assert_eq!(
+        limits,
+        [usize::MAX, usize::MAX, usize::MAX, size * 2, size, size]
+    );
+}
+
 /// `is_full` needs both the live bucket and the replacement cache full.
 #[test]
 fn test_is_full() {
