@@ -52,9 +52,8 @@ import Init.Data.Bool
 import Init.Data.Int.Lemmas
 import Init.Data.Int.DivMod.Lemmas
 import Init.Data.Nat.Lemmas
-import Init.Data.List.Lemmas
-import Init.Data.BitVec.Lemmas
 import Init.Data.BitVec.Bootstrap
+import Init.Data.List.BasicAux
 import Anneal.MirSymExec.SymTree
 import Anneal.MirWp.Reflection
 import Anneal.MirWp.Scalars

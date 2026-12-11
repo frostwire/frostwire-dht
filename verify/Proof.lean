@@ -9,9 +9,8 @@ import Init.Data.Bool
 import Init.Data.Int.Lemmas
 import Init.Data.Int.DivMod.Lemmas
 import Init.Data.Nat.Lemmas
-import Init.Data.List.Lemmas
-import Init.Data.BitVec.Lemmas
 import Init.Data.BitVec.Bootstrap
+import Init.Data.List.BasicAux
 import Anneal.MirSymExec.SymTree
 import Anneal.MirWp.Reflection
 import Anneal.MirWp.Scalars
@@ -229,6 +228,9 @@ theorem D_mul (h : InRange l.width l.signed (D env l * D env r)) :
   exact decode_encode h
 end Arith
 
+theorem ofNat_toNat_self (x : BitVec 128) : BitVec.ofNat 128 x.toNat = x :=
+  BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt x.isLt)
+
 theorem D_cast {env : SymEnv} {e : SymScalar} (w : IntWidth) (s : Bool)
     (h : InRange w s (D env e)) : D env (.cast w s e) = D env e := by
   unfold D at h ⊢
@@ -241,7 +243,7 @@ theorem D_cast {env : SymEnv} {e : SymScalar} (w : IntWidth) (s : Bool)
     cases se with
     | true =>
       show decodeScalar ⟨w, s, truncateBits w (BitVec.ofNat 128 (bvOfInt 128 (decodeScalar ⟨we, true, be⟩)).toNat)⟩ = _
-      rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+      rw [ofNat_toNat_self]
       exact decode_encode h
     | false =>
       show decodeScalar ⟨w, s, truncateBits w (BitVec.ofNat 128 (truncateBits we be).toNat)⟩ = _
