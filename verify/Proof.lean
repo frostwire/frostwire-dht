@@ -1,7 +1,17 @@
 module
 prelude
 public import Expected
-import Init
+import Init.Omega
+import Init.Tactics
+import Init.SimpLemmas
+import Init.PropLemmas
+import Init.Data.Bool
+import Init.Data.Int.Lemmas
+import Init.Data.Int.DivMod.Lemmas
+import Init.Data.Nat.Lemmas
+import Init.Data.List.Lemmas
+import Init.Data.BitVec.Lemmas
+import Init.Data.BitVec.Bootstrap
 import Anneal.MirSymExec.SymTree
 import Anneal.MirWp.Reflection
 import Anneal.MirWp.Scalars
