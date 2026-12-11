@@ -1,4 +1,12 @@
-UNRELEASED
+0.2.0 (2026-12-11)
+
+  - BREAKING: NodeCounters has two new public fields, get_out and put_out (see
+    fix(node,rpc) below), so code that builds a NodeCounters with a struct
+    literal must add them or use ..Default::default(). Nothing else in the
+    public API breaks (cargo semver-checks against 0.1.1).
+
+  - security(node): expand DHT write token secrets from 32 bits to 128 bits
+    (libtorrent 8674dbba0), keeping the 4-byte wire token format unchanged.
 
   - fix(routing_table): bucket_limit saturates at usize::MAX instead of
     overflowing when an extended table multiplies a huge bucket size (it
@@ -9,9 +17,6 @@ UNRELEASED
     BEP 44 put/get rules, bencode integer parsing, capacity and ban
     thresholds) move to src/kernels.rs and are formally verified with Anneal;
     make verify and the verify workflow check the proof (docs/verification.md).
-
-  - security(node): expand DHT write token secrets from 32 bits to 128 bits
-    (libtorrent 8674dbba0), keeping the 4-byte wire token format unchanged.
 
   - fix(msg,node): add KeyFlags::REJECT_INVALID so malformed optional mutable
     PUT fields (seq, k, sig, cas, salt) return VerifyError::InvalidValue, and

@@ -1,6 +1,6 @@
 [package]
 name = "frostwire-dht"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 description = "Mainline DHT (BEP 5, 32, 33, 42, 43, 44, 51) as a sans-IO Rust library, ported from libtorrent's Kademlia implementation."
 license = "BSD-3-Clause"
