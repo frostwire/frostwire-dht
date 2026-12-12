@@ -32,6 +32,12 @@ prefix, the state machine that loses a message after
 exposes an API that outside callers drive in arbitrary order, gets fuzz
 targets. Every finding becomes an ordinary regression test.
 
+## frostwire-dht review checklist
+
+Use bdecode and message_parse for format boundaries, dht_ops and node_incoming for state transitions, and item_verify for signed item handling. Replay minimized datagrams with an injected clock. Assert bounded table size and no state changes after rejected input.
+
+Record the smallest failing fixture, the command run, the observed result and any platform or feature left untested.
+
 ## Non-negotiables
 
 1. **Fuzz every trust boundary.** A function that takes bytes, strings, or
