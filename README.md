@@ -124,9 +124,11 @@ what is not.
 
 ## License and attribution
 
-BSD-3-Clause. This crate is a derivative work of libtorrent
-(Copyright (c) 2003-2022 Arvid Norberg and contributors, BSD-3-Clause);
-libtorrent's copyright notice is retained in [LICENSE](LICENSE) next to
+Our own code is MIT. This crate is also a derivative work of libtorrent, so the parts that
+come from it stay under its license and the crate as a whole is `MIT AND BSD-3-Clause`:
+keep both notices when you distribute it. libtorrent is
+Copyright (c) 2003-2022 Arvid Norberg and contributors, BSD-3-Clause;
+its copyright notice is retained in [LICENSE](LICENSE) next to
 "Copyright (c) 2026 CloudLLM-ai contributors". See [NOTICE](NOTICE). The
 C++ source is not vendored: this is a fresh Rust implementation following
 the same algorithms, with per-module provenance (libtorrent `RC_2_1`, synced to

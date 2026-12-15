@@ -1,3 +1,8 @@
+UNRELEASED
+
+  - license: our own code is now MIT. The parts derived from libtorrent stay
+    BSD-3-Clause, so the crate is "MIT AND BSD-3-Clause" (it was BSD-3-Clause).
+
 0.2.0 (2026-12-11)
 
   - BREAKING: NodeCounters has two new public fields, get_out and put_out (see

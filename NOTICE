@@ -1,5 +1,5 @@
 frostwire_dht
-Copyright (c) 2026 CloudLLM-ai contributors
+Copyright (c) 2026 CloudLLM-ai contributors. MIT license, see LICENSE.
 
 This product includes software derived from libtorrent
 (https://github.com/arvidn/libtorrent, branch RC_2_1), BSD-3-Clause,

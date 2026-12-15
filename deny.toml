@@ -22,7 +22,7 @@ ignore = []
 
 [licenses]
 version = 2
-# Everything the dependency tree uses today, nothing more (BSD-3-Clause is the crate's own). Adding a license is
+# Everything the dependency tree uses today, nothing more (the crate itself is MIT AND BSD-3-Clause). Adding a license is
 # a decision for a human: copyleft needs a look at what linking it implies.
 allow = [
     "MIT",
