@@ -4,8 +4,9 @@ name: bench
 # advisory on pull requests that touch code the benches measure. Shared runners
 # are noisy, so a regression is judged against a wide threshold (25% on
 # medians, BENCH_THRESHOLD in the Makefile) and a pull request never fails on
-# it. The baseline is the previous scheduled run's `bench-results` artifact;
-# the artifacts, kept 90 days, are the history. docs/ENGINEERING.md, "Benchmarks".
+# it. The baseline is the commit of the last successful scheduled run, built and
+# timed again in the same job, so both sides ran on the same CPU. The
+# `bench-results` artifacts, kept 90 days, are the history. docs/ENGINEERING.md, "Benchmarks".
 on:
   schedule:
     - cron: "41 3 * * 0"
@@ -48,10 +49,10 @@ jobs:
           name: bench-results
           path: target/bench/current.json
           retention-days: 90
-      - name: Fetch the baseline
+      - name: Time the baseline commit on this runner
         id: baseline
         continue-on-error: true
-        run: make bench-baseline
+        run: make bench-baseline BENCH_ARGS="${{ github.event_name == 'pull_request' && '--quick' || '' }}"
       - name: Compare with the baseline
         if: steps.baseline.outcome == 'success'
         env:

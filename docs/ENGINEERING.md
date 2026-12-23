@@ -213,14 +213,14 @@ a noisy neighbour causes.
 
 - **Schedule**: Sunday 03:41 UTC on master. The run uploads `bench-results`
   (kept 90 days); those artifacts are the history. The baseline for a run is
-  the `bench-results` of the previous successful scheduled run
-  (`make bench-baseline`, needs `gh`).
+  the commit of the previous successful scheduled run, built and timed again in
+  the same job (`make bench-baseline`, needs `gh`; `BENCH_BASE=<commit>` picks
+  another one), so that both sides ran on the same CPU.
 - **Threshold**: `BENCH_THRESHOLD=25` percent. A benchmark more than 25% slower
   than its baseline is flagged with a warning annotation and a row in the job
   summary, and fails a *scheduled* run.
 - **Why so wide**: GitHub-hosted runners are shared virtual machines. The same
-  commit moves by 10 to 20% between runs on them (neighbours, CPU model and
-  frequency), and the multi-pair benchmarks more than the single-thread ones.
+  commit moves by 10 to 20% on them (neighbours, frequency), and the multi-pair benchmarks more than the single-thread ones.
   A tighter threshold would cry wolf every week and teach people to ignore it.
   A real regression is usually a multiple; 25% catches those and misses
   small drift, which is what a local `cargo bench` against a saved baseline

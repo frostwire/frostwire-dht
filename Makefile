@@ -25,6 +25,8 @@ SECURITY_REPORT=-W clippy::expect_used -W clippy::panic -W clippy::indexing_slic
 BENCH_DIR=target/bench
 BENCH_THRESHOLD?=25
 BENCH_ARGS?=
+# Commit bench-baseline compares with; empty means the last successful scheduled run's.
+BENCH_BASE?=
 # Soak test length in seconds (at least 120; CI runs an hour weekly).
 SOAK_SECONDS?=600
 # Formal verification of src/kernels.rs (docs/verification.md): the pinned Anneal release, and where
@@ -112,12 +114,11 @@ bench: ## Run every Criterion bench (BENCH_ARGS=--quick for a fast pass)
 bench-json: ## Collect the medians of the last `make bench` into target/bench/current.json
 	python3 scripts/bench.py collect --out $(BENCH_DIR)/current.json
 
-# Needs the GitHub CLI logged in. Takes the newest successful scheduled run of bench.yml on master.
-bench-baseline: ## Download the last scheduled run's results as target/bench/baseline/current.json
-	rm -rf $(BENCH_DIR)/baseline
-	id=$$(gh run list --workflow bench.yml --branch master --event schedule --status success --limit 1 --json databaseId --jq '.[0].databaseId'); \
-	test -n "$$id" || { echo "no successful scheduled bench run to compare against yet"; exit 1; }; \
-	gh run download "$$id" --name bench-results --dir $(BENCH_DIR)/baseline
+# Builds and times the baseline commit here, because times from another machine say more about its CPU
+# than about our code. The baseline is BENCH_BASE, or the commit of the newest successful scheduled run
+# of bench.yml on master (needs the GitHub CLI logged in).
+bench-baseline: ## Time the baseline commit on this machine into target/bench/baseline/current.json
+	python3 scripts/bench.py baseline --dir $(BENCH_DIR) --commit "$(BENCH_BASE)" -- $(BENCH_ARGS)
 
 bench-compare: ## Compare current.json with the baseline; fails past BENCH_THRESHOLD% (BENCH_ADVISORY=1 never fails)
 	python3 scripts/bench.py compare $(BENCH_DIR)/current.json $(BENCH_DIR)/baseline/current.json --threshold $(BENCH_THRESHOLD) --markdown $(BENCH_DIR)/compare.md $(if $(BENCH_ADVISORY),--advisory)

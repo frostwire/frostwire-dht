@@ -21,6 +21,9 @@ UNRELEASED
   - ci: default features are checked and documented, make clippy-security gates
     every push, and fuzz/Cargo.lock is locked and audited.
 
+  - ci: the benchmark check times the baseline commit on the same machine
+    instead of comparing with times from another runner.
+
   - license: our own code is now MIT. The parts derived from libtorrent stay
     BSD-3-Clause, so the crate is "MIT AND BSD-3-Clause" (it was BSD-3-Clause).
 

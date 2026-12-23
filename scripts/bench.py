@@ -13,13 +13,19 @@
       when there is one, unless --advisory, which always exits 0. A benchmark
       missing from either side is listed, never fails the check.
 
-Shared CI runners are noisy (neighbours, frequency scaling, a different CPU
-between runs), so the default threshold is wide and the comparison is of
+  bench.py baseline [--dir target/bench] [--commit COMMIT] [-- CRITERION_ARGS...]
+      Build and time COMMIT on this machine and write its medians to
+      DIR/baseline/current.json. Without --commit: the commit of the newest
+      successful scheduled run of bench.yml on master (needs the GitHub CLI).
+
+Shared CI runners are noisy (neighbours, frequency scaling), so the default threshold is wide and the comparison is of
 medians, not means. docs/ENGINEERING.md, "Benchmarks", has the reasoning.
 """
 import argparse
 import json
+import os
 import pathlib
+import subprocess
 import sys
 
 
@@ -78,6 +84,34 @@ def compare(current, baseline, threshold, advisory, markdown):
     return 0
 
 
+def last_good_commit():
+    """The commit of the newest successful scheduled run of bench.yml on master."""
+    runs = json.loads(subprocess.check_output(
+        ["gh", "run", "list", "--workflow", "bench.yml", "--branch", "master", "--event", "schedule",
+         "--status", "success", "--limit", "1", "--json", "headSha"]))
+    if not runs:
+        sys.exit("bench.py: no successful scheduled bench run to compare against yet")
+    return runs[0]["headSha"]
+
+
+def baseline(directory, commit, criterion_args):
+    commit = commit or last_good_commit()
+    # CI checks out one commit only, so the baseline may have to be fetched.
+    if subprocess.run(["git", "cat-file", "-e", commit + "^{commit}"], stderr=subprocess.DEVNULL).returncode:
+        subprocess.check_call(["git", "fetch", "--quiet", "--depth", "1", "origin", commit])
+    commit = subprocess.check_output(["git", "rev-parse", commit + "^{commit}"], text=True).strip()
+    print(f"bench.py: baseline commit {commit}", file=sys.stderr)
+    # One directory per commit, so sources and results of two baselines never mix.
+    src = (pathlib.Path(directory) / f"base-{commit}").resolve()
+    src.mkdir(parents=True, exist_ok=True)
+    archive = subprocess.check_output(["git", "archive", "--format=tar", commit])
+    subprocess.run(["tar", "-xf", "-", "-C", str(src)], input=archive, check=True)
+    subprocess.check_call(
+        ["cargo", "bench", "--benches", "--all-features", "--locked", "--", *criterion_args],
+        cwd=src, env={**os.environ, "CARGO_TARGET_DIR": str(src / "target")})
+    return collect(src / "target" / "criterion", pathlib.Path(directory) / "baseline" / "current.json")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -90,9 +124,15 @@ def main():
     d.add_argument("--threshold", type=float, default=25.0)
     d.add_argument("--advisory", action="store_true")
     d.add_argument("--markdown", metavar="PATH", help="also write the table to PATH")
+    b = sub.add_parser("baseline")
+    b.add_argument("--dir", default="target/bench")
+    b.add_argument("--commit", default="")
+    b.add_argument("criterion_args", nargs="*")
     args = parser.parse_args()
     if args.cmd == "collect":
         return collect(args.criterion_dir, args.out)
+    if args.cmd == "baseline":
+        return baseline(args.dir, args.commit, args.criterion_args)
     return compare(args.current, args.baseline, args.threshold, args.advisory, args.markdown)
 
 
