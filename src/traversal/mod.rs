@@ -182,6 +182,11 @@ impl Traversals {
         self.live.is_empty()
     }
 
+    /// Mutes every live traversal; see `Algorithm::mute`.
+    pub(crate) fn mute_all(&mut self) {
+        self.live.values_mut().for_each(|t| t.algo_mut().mute());
+    }
+
     /// Looks a traversal up by id.
     #[must_use]
     pub fn get(&self, id: TraversalId) -> Option<&dyn Traversal> {

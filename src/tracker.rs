@@ -19,8 +19,8 @@
 //!   says when to call [`Dht::poll`] next;
 //! * results out: [`Dht::poll_event`].
 //!
-//! The tokio driver in [`crate::driver`] is a hundred lines around exactly
-//! these calls; so is the in-memory network the simulation tests use.
+//! The tokio driver in `driver` (feature `tokio-driver`) wraps exactly
+//! these calls; so does the in-memory network the simulation tests use.
 //!
 //! # Differences from libtorrent
 //!
@@ -570,11 +570,20 @@ impl Dht {
     }
 
     /// Removes a socket and its node (libtorrent `delete_socket`).
+    ///
+    /// Every operation in flight ends with [`Event::OperationCancelled`].
+    /// The requests of the remaining nodes still go out (a cancelled put may
+    /// still write), but their items, put results and samples are no longer
+    /// reported; peers found are, since they belong to the info-hash.
     pub fn remove_socket(&mut self, socket: SocketId) {
         self.sockets.retain(|s| s.id != socket);
         self.nodes.retain(|s| s.socket != socket);
         // operations were fanned out to the old set of nodes and can no
-        // longer complete
+        // longer complete; the lookups they left on the remaining nodes must
+        // not report into later operations on the same target or endpoint
+        for node in self.nodes.iter_mut().filter_map(|s| s.node.as_mut()) {
+            node.mute_operations();
+        }
         self.agg.cancel_all(&mut self.events);
         self.agg.nodes = self.nodes.len();
         self.update_storage_node_ids();

@@ -166,9 +166,12 @@ pub enum Event {
     /// A BEP 44 put finished (the `put_callback` of libtorrent's
     /// `put_data`).
     PutDone {
-        /// The target the item is stored under.
+        /// The target the put was started for.
         target: NodeId,
-        /// The item that was written.
+        /// The item that was sent: what the data callback of a mutable put
+        /// left, which may belong to another target (`Item::new()`, a
+        /// different key or salt). A conforming node refuses such a write,
+        /// but `responses` counts whatever remote nodes acknowledged.
         item: Item,
         /// How many nodes acknowledged the write.
         responses: usize,

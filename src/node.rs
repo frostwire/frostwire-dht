@@ -657,6 +657,12 @@ impl Node {
         self.spawn_tracked(env, tag, |ctx| direct_request(ctx, ep, request, token));
     }
 
+    /// Stops the lookups running now from reporting operation results, for
+    /// a tracker that cancelled its operations but keeps this node.
+    pub(crate) fn mute_operations(&mut self) {
+        self.traversals.mute_all();
+    }
+
     /// Aborts every outstanding request and refuses new ones (libtorrent
     /// `~rpc_manager`); call once before dropping the node.
     pub fn shutdown(&mut self, env: &mut NodeEnv<'_>) {

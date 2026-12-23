@@ -117,6 +117,7 @@ impl GetItem {
     fn deliver(&mut self, ctx: &mut NodeCtx<'_>, authoritative: bool) {
         match &mut self.report {
             Report::Silent => {}
+            Report::Events if self.algo.is_muted() => {}
             Report::Events => ctx.events.push(Event::GetItemDone {
                 target: *self.algo.target(),
                 item: self.data.clone(),

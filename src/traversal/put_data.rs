@@ -30,7 +30,7 @@ use std::net::SocketAddr;
 use crate::bencode::{Entry, Node};
 use crate::ctx::NodeCtx;
 use crate::events::Event;
-use crate::item::Item;
+use crate::item::{item_target_id, Item};
 use crate::node_id::NodeId;
 use crate::observer::{Observer, ObserverId, ObserverKind};
 use crate::types::PublicKey;
@@ -46,6 +46,9 @@ pub struct PutData {
     algo: Algorithm,
     data: Item,
     done: bool,
+    /// The target the put was started for; `None` for a `PutData` built by
+    /// hand, which reports the target of its data.
+    slot: Option<NodeId>,
 }
 
 impl PutData {
@@ -57,6 +60,7 @@ impl PutData {
             algo: Algorithm::new(ctx.new_traversal_id(), NodeId::MIN),
             data: Item::new(),
             done: false,
+            slot: None,
         }
     }
 
@@ -146,11 +150,15 @@ impl Traversal for PutData {
     /// Reports how many nodes stored the item, then finishes.
     fn done(&mut self, ctx: &mut NodeCtx<'_>) {
         self.done = true;
-        ctx.events.push(Event::PutDone {
-            target: self.data.target(),
-            item: self.data.clone(),
-            responses: usize::try_from(self.algo.num_responses()).unwrap_or(0),
-        });
+        if !self.algo.is_muted() {
+            ctx.events.push(Event::PutDone {
+                // not the data's target: the caller's callback may have
+                // changed it, and the tracker files the put under the slot
+                target: self.slot.unwrap_or_else(|| self.data.target()),
+                item: self.data.clone(),
+                responses: usize::try_from(self.algo.num_responses()).unwrap_or(0),
+            });
+        }
         base_done(self, ctx);
     }
 
@@ -174,6 +182,7 @@ impl Traversal for PutData {
 #[must_use]
 pub fn put_immutable(ctx: &mut NodeCtx<'_>, target: NodeId, data: Entry) -> Box<dyn Traversal> {
     let mut put = PutData::new(ctx);
+    put.slot = Some(target);
     put.set_data(Item::immutable(data));
     Box::new(GetItem::new_immutable(
         ctx,
@@ -198,7 +207,8 @@ pub fn put_mutable(
     salt: &[u8],
     data_cb: DataCallback,
 ) -> Box<dyn Traversal> {
-    let put = PutData::new(ctx);
+    let mut put = PutData::new(ctx);
+    put.slot = Some(item_target_id(salt, &pk));
     Box::new(GetItem::new_mutable(
         ctx,
         pk,

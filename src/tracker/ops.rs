@@ -37,7 +37,8 @@
 //! * **Gets** of one target are *coalesced*: they would receive the same
 //!   answer, so a second get of a target already being fetched joins the
 //!   running one (and receives its result as soon as there is one). Every
-//!   joined operation gets its own tagged result.
+//!   joined operation gets its own tagged result. Immutable and mutable
+//!   gets never join or answer each other, even when they name one target.
 //! * **Puts** of one target run *one at a time, in the order they were
 //!   started*: two writers of the same slot must not interleave (the
 //!   second one's data callback then sees the first one's item, which is
@@ -465,7 +466,13 @@ impl Aggregator {
         authoritative: bool,
         out: &mut VecDeque<Event>,
     ) {
-        if let Some(g) = self.immutable_gets.get_mut(&target) {
+        // An immutable and a mutable get may name one target. The item tells
+        // which lookup this is: a mutable lookup's item is keyed even when
+        // empty.
+        if !item.is_mutable() {
+            let Some(g) = self.immutable_gets.get_mut(&target) else {
+                return;
+            };
             g.active = g.active.saturating_sub(1);
             if g.posted.is_none() && (!item.is_empty() || g.active == 0) {
                 for op in g.ops.drain(..) {

@@ -159,6 +159,10 @@ pub fn done<T: HasFindData + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>) {
         NodesCallback::Bootstrap => ctx.events.push(Event::BootstrapDone),
         NodesCallback::Announce(args) => announce_peer(ctx, &args, &results),
         NodesCallback::Put(mut put) => {
+            // the put of a cancelled operation reports nothing either
+            if t.algo().is_muted() {
+                put.algo_mut().mute();
+            }
             put.set_targets(ctx, &results);
             ctx.spawn(put);
         }

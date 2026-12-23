@@ -4,16 +4,21 @@
 //! The routing and lookup behavior behind them is covered by the node,
 //! traversal and simulation suites; these tests pin what an embedder sees.
 
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use frostwire_dht::bencode::Entry;
-use frostwire_dht::events::Event;
+use frostwire_dht::bencode::{decode, Entry};
+use frostwire_dht::ed25519::{create_keypair, create_seed};
+use frostwire_dht::events::{Event, OpId};
+use frostwire_dht::item::{item_target_id, Item};
 use frostwire_dht::rng::TestRng;
 use frostwire_dht::settings::DhtSettings;
 use frostwire_dht::testing::{addr4, ep};
 use frostwire_dht::time::Time;
 use frostwire_dht::tracker::{Dht, SocketErrorKind, SocketId};
+use frostwire_dht::types::{PublicKey, SecretKey, SequenceNumber};
+use frostwire_dht::Sha1Hash;
 
 const PING: &[u8] = b"d1:ad2:id20:aaaaaaaaaaaaaaaaaaaae1:q4:ping1:t2:aa1:y1:qe";
 
@@ -295,4 +300,333 @@ fn test_status_has_one_entry_per_node() {
     assert_eq!(status[0].0, socket);
     assert_eq!(status[0].1.our_id, id);
     assert!(status[0].1.requests.is_empty());
+}
+
+/// A tracker with an IPv4 and an IPv6 socket and one IPv4 router node, which
+/// answers only when a test makes it.
+fn dual_stack_with_router() -> (Dht, SocketId, SocketId) {
+    let (mut dht, v4) = dht();
+    let v6 = dht.add_socket("[2001:db8::2]:6881".parse().expect("v6"), None, now());
+    dht.add_router_node(ep("10.9.9.9", 6881));
+    dht.start(now());
+    (dht, v4, v6)
+}
+
+fn keys() -> (PublicKey, SecretKey) {
+    create_keypair(&create_seed(&mut TestRng::new(2)))
+}
+
+/// A put callback storing `text` signed with `salt`.
+fn writer(
+    text: &'static str,
+    salt: &'static [u8],
+    seq: i64,
+) -> Arc<dyn Fn(&mut Item) + Send + Sync> {
+    let (pk, sk) = keys();
+    Arc::new(move |item: &mut Item| {
+        *item = Item::signed(Entry::from(text), salt, SequenceNumber(seq), &pk, &sk)
+            .expect("small item");
+    })
+}
+
+/// Advances the clock in 250 ms steps until `until`, returning the events.
+fn run(dht: &mut Dht, at: &mut Time, until: Duration) -> Vec<Event> {
+    let mut events = dht.drain_events();
+    while *at < now() + until {
+        *at = *at + Duration::from_millis(250);
+        dht.poll(*at);
+        events.extend(dht.drain_events());
+    }
+    events
+}
+
+/// The `PutDone` results of `op`: target, value and responses.
+fn put_results(events: &[Event], op: OpId) -> Vec<(Sha1Hash, Entry, usize)> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Operation { op: o, result } if *o == op => match &**result {
+                Event::PutDone {
+                    target,
+                    item,
+                    responses,
+                } => Some((*target, item.value().clone(), *responses)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+fn done(events: &[Event], op: OpId) -> bool {
+    events.contains(&Event::OperationDone { op })
+}
+
+/// The datagrams queued for sending that are `query` requests: transaction id
+/// and destination.
+fn queries(dht: &mut Dht, query: &str) -> Vec<(Vec<u8>, SocketAddr)> {
+    std::iter::from_fn(|| dht.poll_transmit())
+        .filter_map(|d| {
+            let msg = decode(&d.payload).expect("our own datagram");
+            (msg.dict_find_string_value(b"q", b"") == query.as_bytes())
+                .then(|| (msg.dict_find_string_value(b"t", b"").to_vec(), d.to))
+        })
+        .collect()
+}
+
+/// Delivers a response to the request `(tid, from)` with a node id, a write
+/// token and, for `sample_infohashes`, the required fields.
+fn answer(dht: &mut Dht, socket: SocketId, (tid, from): &(Vec<u8>, SocketAddr), at: Time) {
+    let mut r = Entry::dict();
+    r.set("id", [9u8; 20])
+        .set("token", "tok")
+        .set("interval", 0i64)
+        .set("num", 0i64)
+        .set("samples", "");
+    let mut msg = Entry::dict();
+    msg.set("y", "r").set("t", tid.as_slice()).set("r", r);
+    assert!(dht.incoming_packet(socket, *from, &msg.encode(), at));
+}
+
+/// A put whose data callback leaves an item of another target (nothing at
+/// all, or the wrong salt) still completes, reports the slot it was started
+/// for, and frees the slot for the put queued behind it.
+#[test]
+fn test_put_completes_when_the_callback_changes_the_target() {
+    let decline: Arc<dyn Fn(&mut Item) + Send + Sync> = Arc::new(|i: &mut Item| *i = Item::new());
+    for (callback, left) in [
+        (decline, Entry::Undefined),
+        (writer("v", b"other", 1), Entry::from("v")),
+    ] {
+        let (mut dht, _) = dht();
+        dht.start(now());
+        let pk = keys().0;
+        let slot = item_target_id(b"", &pk);
+        let bad = dht.put_mutable_item(pk, b"", callback, now());
+        let next = dht.put_mutable_item(pk, b"", writer("next", b"", 2), now());
+        let events = run(&mut dht, &mut now(), Duration::from_secs(30));
+        assert_eq!(put_results(&events, bad), [(slot, left, 0)]);
+        assert_eq!(put_results(&events, next), [(slot, Entry::from("next"), 0)]);
+        assert!(done(&events, bad) && done(&events, next));
+        assert_eq!(dht.operations_in_flight(), 0);
+    }
+}
+
+/// The lookup of a put cancelled by `remove_socket` keeps running, but its
+/// end does not complete a later put of the same slot, nor its queue.
+#[test]
+fn test_cancelled_put_lookup_does_not_complete_a_later_put() {
+    let (mut dht, _, v6) = dual_stack_with_router();
+    let pk = keys().0;
+    let slot = item_target_id(b"", &pk);
+    let first = dht.put_mutable_item(pk, b"", writer("old", b"", 1), now());
+    dht.remove_socket(v6);
+    let mut at = now();
+    run(&mut dht, &mut at, Duration::from_secs(5));
+    let second = dht.put_mutable_item(pk, b"", writer("new", b"", 2), at);
+    let third = dht.put_mutable_item(pk, b"", writer("third", b"", 3), at);
+    // the first lookup times out at 15 s, the second only at 20 s
+    let events = run(&mut dht, &mut at, Duration::from_secs(19));
+    assert_eq!(put_results(&events, second), []);
+    assert!(!done(&events, second) && put_results(&events, first).is_empty());
+    let events = run(&mut dht, &mut at, Duration::from_secs(60));
+    assert_eq!(
+        put_results(&events, second),
+        [(slot, Entry::from("new"), 0)]
+    );
+    assert_eq!(
+        put_results(&events, third),
+        [(slot, Entry::from("third"), 0)]
+    );
+    assert_eq!(dht.operations_in_flight(), 0);
+}
+
+/// The same when the cancelled put had already sent its `put` requests: their
+/// acknowledgement is not counted for the later put.
+#[test]
+fn test_cancelled_put_request_does_not_complete_a_later_put() {
+    let (mut dht, v4, v6) = dual_stack_with_router();
+    let pk = keys().0;
+    let slot = item_target_id(b"", &pk);
+    queries(&mut dht, "get");
+    dht.put_mutable_item(pk, b"", writer("old", b"", 1), now());
+    let lookup = queries(&mut dht, "get");
+    answer(&mut dht, v4, &lookup[0], now());
+    let old_put = queries(&mut dht, "put");
+    assert_eq!(old_put.len(), 1, "the first put is in its write phase");
+    dht.remove_socket(v6);
+    let second = dht.put_mutable_item(pk, b"", writer("new", b"", 2), now());
+    let lookup = queries(&mut dht, "get");
+    answer(&mut dht, v4, &old_put[0], now());
+    assert_eq!(put_results(&dht.drain_events(), second), []);
+    answer(&mut dht, v4, &lookup[0], now());
+    let new_put = queries(&mut dht, "put");
+    answer(&mut dht, v4, &new_put[0], now());
+    let events = dht.drain_events();
+    assert_eq!(
+        put_results(&events, second),
+        [(slot, Entry::from("new"), 1)]
+    );
+    assert!(done(&events, second));
+}
+
+/// The lookups of cancelled gets (immutable and mutable) do not count towards
+/// later gets of the same target, coalesced ones included.
+#[test]
+fn test_cancelled_get_does_not_complete_a_later_get() {
+    for mutable in [false, true] {
+        let (mut dht, _, v6) = dual_stack_with_router();
+        let pk = keys().0;
+        let get = |dht: &mut Dht, at| {
+            if mutable {
+                dht.get_mutable_item(pk, b"", at)
+            } else {
+                dht.get_immutable_item(Sha1Hash::of(b"item"), at)
+            }
+        };
+        get(&mut dht, now());
+        dht.remove_socket(v6);
+        let mut at = now();
+        run(&mut dht, &mut at, Duration::from_secs(5));
+        let second = get(&mut dht, at);
+        let joined = get(&mut dht, at);
+        let events = run(&mut dht, &mut at, Duration::from_secs(19));
+        assert!(
+            !events
+                .iter()
+                .any(|e| e.op() == Some(second) || e.op() == Some(joined)),
+            "mutable={mutable}: completed by the cancelled lookup: {events:?}"
+        );
+        let events = run(&mut dht, &mut at, Duration::from_secs(60));
+        assert!(done(&events, second) && done(&events, joined));
+    }
+}
+
+/// The reply to a cancelled sample is not delivered as the result of a later
+/// sample of the same endpoint.
+#[test]
+fn test_cancelled_sample_reply_is_not_given_to_a_later_sample() {
+    let (mut dht, v4, v6) = dual_stack_with_router();
+    let remote = ep("10.7.7.7", 6881);
+    queries(&mut dht, "sample_infohashes");
+    dht.sample_infohashes(remote, Sha1Hash::of(b"a"), now());
+    let old = queries(&mut dht, "sample_infohashes");
+    dht.remove_socket(v6);
+    dht.drain_events();
+    let second = dht.sample_infohashes(remote, Sha1Hash::of(b"b"), now());
+    let new = queries(&mut dht, "sample_infohashes");
+    answer(&mut dht, v4, &old[0], now());
+    let events = dht.drain_events();
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::SampleInfohashes { .. }) || e.op() == Some(second)),
+        "{events:?}"
+    );
+    answer(&mut dht, v4, &new[0], now());
+    let events = dht.drain_events();
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, Event::Operation { op, .. } if *op == second)));
+    assert!(done(&events, second));
+}
+
+/// An immutable get and a mutable get may name the same target. Each lookup's
+/// result reaches only its own kind, whichever answers first, coalesced
+/// readers included, and every operation ends exactly once. This holds too
+/// when the mutable lookup finds nothing.
+#[test]
+fn test_gets_of_two_kinds_sharing_a_target_do_not_mix() {
+    for (mutable_answers_first, found) in
+        [(true, true), (false, true), (true, false), (false, false)]
+    {
+        let (mut dht, v4, v6) = dual_stack_with_router();
+        dht.remove_socket(v6);
+        let (pk, sk) = keys();
+        let target = item_target_id(b"", &pk);
+        queries(&mut dht, "get");
+        let mutable = [
+            dht.get_mutable_item(pk, b"", now()),
+            dht.get_mutable_item(pk, b"", now()),
+        ];
+        let mutable_lookup = queries(&mut dht, "get");
+        let immutable = [
+            dht.get_immutable_item(target, now()),
+            dht.get_immutable_item(target, now()),
+        ];
+        let immutable_lookup = queries(&mut dht, "get");
+        assert_eq!((mutable_lookup.len(), immutable_lookup.len()), (1, 1));
+
+        let item =
+            Item::signed(Entry::from("m"), b"", SequenceNumber(1), &pk, &sk).expect("small item");
+        let answer_mutable = |dht: &mut Dht| {
+            let mut r = Entry::dict();
+            r.set("id", [9u8; 20]);
+            if found {
+                r.set("v", "m")
+                    .set("k", pk.0)
+                    .set("sig", item.sig().0)
+                    .set("seq", 1i64);
+            }
+            let mut msg = Entry::dict();
+            msg.set("y", "r")
+                .set("t", mutable_lookup[0].0.as_slice())
+                .set("r", r);
+            assert!(dht.incoming_packet(v4, mutable_lookup[0].1, &msg.encode(), now()));
+        };
+
+        let mut events = Vec::new();
+        for first in [true, false] {
+            let is_mutable = first == mutable_answers_first;
+            if is_mutable {
+                answer_mutable(&mut dht);
+            } else {
+                answer(&mut dht, v4, &immutable_lookup[0], now());
+            }
+            let batch = dht.drain_events();
+            let (own, other) = if is_mutable {
+                (mutable, immutable)
+            } else {
+                (immutable, mutable)
+            };
+            for op in own {
+                assert!(done(&batch, op), "{mutable_answers_first}: {batch:?}");
+            }
+            assert!(
+                !batch
+                    .iter()
+                    .any(|e| other.iter().any(|o| e.op() == Some(*o))),
+                "{mutable_answers_first}: {batch:?}"
+            );
+            events.extend(batch);
+        }
+        for op in mutable.into_iter().chain(immutable) {
+            let values: Vec<Entry> = events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Operation { op: o, result } if *o == op => match &**result {
+                        Event::GetItemDone {
+                            item,
+                            authoritative: true,
+                            ..
+                        } => Some(item.value().clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect();
+            let expected = if found && mutable.contains(&op) {
+                Entry::from("m")
+            } else {
+                Entry::Undefined
+            };
+            assert_eq!(values, [expected]);
+            let ends = events
+                .iter()
+                .filter(|e| e.ends_operation() && e.op() == Some(op))
+                .count();
+            assert_eq!(ends, 1);
+        }
+        assert_eq!(dht.operations_in_flight(), 0);
+    }
 }

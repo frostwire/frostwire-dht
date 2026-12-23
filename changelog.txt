@@ -1,5 +1,14 @@
 UNRELEASED
 
+  - fix(tracker): a mutable put whose data callback leaves an item of another
+    target now completes; it hung and blocked later puts of the same slot.
+
+  - fix(tracker): after remove_socket, lookups of the cancelled operations no
+    longer complete or feed later operations on the same target or endpoint.
+
+  - fix(tracker): an immutable and a mutable get of the same target no longer
+    receive each other's results.
+
   - license: our own code is now MIT. The parts derived from libtorrent stay
     BSD-3-Clause, so the crate is "MIT AND BSD-3-Clause" (it was BSD-3-Clause).
 

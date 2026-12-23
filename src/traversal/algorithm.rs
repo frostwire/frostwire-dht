@@ -69,6 +69,7 @@ pub struct Algorithm {
     done: bool,
     abort: bool,
     initialized: bool,
+    muted: bool,
     peer4_prefixes: BTreeSet<u32>,
     peer6_prefixes: BTreeSet<u64>,
 }
@@ -91,6 +92,7 @@ impl Algorithm {
             done: false,
             abort: false,
             initialized: false,
+            muted: false,
             peer4_prefixes: BTreeSet::new(),
             peer6_prefixes: BTreeSet::new(),
         }
@@ -168,6 +170,19 @@ impl Algorithm {
     /// caller's reference to the observer.
     pub fn push_unsorted(&mut self, oid: ObserverId) {
         self.results.push(oid);
+    }
+
+    /// Stops the lookup reporting operation results (items, puts, samples):
+    /// the operations it ran for were cancelled, and those events name only a
+    /// target or endpoint, which a later operation may share. The requests
+    /// still go out, so a cancelled put still writes.
+    pub(crate) fn mute(&mut self) {
+        self.muted = true;
+    }
+
+    /// `true` once [`Algorithm::mute`] ran.
+    pub(crate) fn is_muted(&self) -> bool {
+        self.muted
     }
 
     /// Stops issuing new requests; the ones in flight still complete

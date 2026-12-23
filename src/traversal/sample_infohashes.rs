@@ -62,7 +62,9 @@ impl SampleInfohashes {
     fn got_samples(&mut self, ctx: &mut NodeCtx<'_>, ev: Event) {
         if self.pending {
             self.pending = false;
-            ctx.events.push(ev);
+            if !self.algo.is_muted() {
+                ctx.events.push(ev);
+            }
             super::algorithm::base_done(self, ctx);
         }
     }
