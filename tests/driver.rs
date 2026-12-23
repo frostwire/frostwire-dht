@@ -235,3 +235,112 @@ async fn test_driver_put_queue_overflow_is_an_error() {
     assert!(full >= 200, "rejected {full}, completed {ok}");
     assert!((1..=100).contains(&ok), "completed {ok}");
 }
+
+// Compile the same loop with a controllable clock. Tokio's timer still runs
+// in real time, so advancing DHT time alone cannot wake the sleeping driver.
+use frostwire_dht::{
+    announce_flags, bencode, dht_state, events, item, node_id, settings, tracker, types,
+};
+#[path = "../src/driver.rs"]
+pub mod timed_driver;
+
+mod time {
+    use frostwire_dht::time::ManualClock;
+    pub use frostwire_dht::time::{Clock, Time};
+
+    pub static CLOCK: std::sync::LazyLock<ManualClock> = std::sync::LazyLock::new(ManualClock::new);
+
+    pub struct SystemClock;
+
+    impl SystemClock {
+        pub fn new() -> Self {
+            Self
+        }
+    }
+
+    impl Clock for SystemClock {
+        fn now(&self) -> Time {
+            CLOCK.now()
+        }
+    }
+}
+
+/// A command waking the driver after a deadline must service the timeout
+/// before the next state snapshot returns.
+#[tokio::test]
+async fn test_driver_busy_command_expires_silent_request() {
+    let handle = timed_driver::DhtHandle::bind(&["127.0.0.1:0".parse().unwrap()], settings())
+        .await
+        .expect("bind driver");
+    let silent = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut ping = Entry::dict();
+    ping.set("q", "ping");
+    let request = handle.direct_request(silent.local_addr().unwrap(), ping);
+    tokio::pin!(request);
+    let mut buf = [0; 2048];
+    tokio::time::timeout(Duration::from_secs(3), async {
+        tokio::select! {
+            result = &mut request => panic!("premature result {result:?}"),
+            received = silent.recv_from(&mut buf) => { received.unwrap(); }
+        }
+        // The driver is asleep on a real one-second timer. Wake it with
+        // a command, then use another command as a processing barrier.
+        time::CLOCK.advance(frostwire_dht::rpc_manager::TIMEOUT);
+        assert!(handle.save_state().await.is_some());
+        assert!(handle.save_state().await.is_some());
+        tokio::select! {
+            biased;
+            result = &mut request => assert_eq!(result, Ok(None)),
+            () = std::future::ready(()) => panic!("deadline skipped during command traffic"),
+        }
+    })
+    .await
+    .expect("driver made progress");
+}
+
+async fn check_shutdown(explicit: bool) {
+    let handle = node().await;
+    let mut events = handle.events();
+    let silent = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut ping = Entry::dict();
+    ping.set("q", "ping");
+    let client = handle.clone();
+    let ep = silent.local_addr().unwrap();
+    let request = tokio::spawn(async move { client.direct_request(ep, ping).await });
+    tokio::time::timeout(Duration::from_secs(3), async {
+        silent.recv_from(&mut [0; 2048]).await.unwrap();
+        if explicit {
+            handle.shutdown();
+            assert_eq!(request.await.unwrap(), Ok(None));
+        } else {
+            // Release the request's handle clone while its RPC remains active.
+            request.abort();
+            assert!(request.await.unwrap_err().is_cancelled());
+        }
+        drop(handle);
+        let mut terminals = 0;
+        while let Ok(event) = events.recv().await {
+            if matches!(
+                event,
+                events::Event::OperationDone { .. } | events::Event::OperationCancelled { .. }
+            ) {
+                terminals += 1;
+            }
+        }
+        assert_eq!(terminals, 1);
+    })
+    .await
+    .expect("driver shut down");
+}
+
+/// Explicit shutdown resolves the waiter and broadcasts exactly one terminal event.
+#[tokio::test]
+async fn test_driver_shutdown_broadcasts_terminal_event() {
+    check_shutdown(true).await;
+}
+
+/// A subscriber outliving the final handle receives the terminal event.
+#[tokio::test]
+async fn test_driver_last_handle_broadcasts_terminal_event() {
+    check_shutdown(false).await;
+}

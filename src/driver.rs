@@ -208,7 +208,8 @@ impl DhtHandle {
 
     fn send(&self, c: Command) {
         // the task is gone only after shutdown; a late command is dropped
-        // and its reply channel closes, which the caller sees as `None`
+        // and its reply channel closes, which `ask` reports as
+        // `OpError::Cancelled` and `save_state` as `None`
         let _ = self.cmd.send(c);
     }
 
@@ -283,7 +284,7 @@ impl DhtHandle {
     /// Looks `info_hash` up and announces `port` (0 means each socket's own
     /// port) to the closest nodes. Completes when the lookup has finished
     /// and the `announce_peer` requests are sent, returning the peers found
-    /// on the way; `None` if the DHT shut down first.
+    /// on the way, or [`OpError::Cancelled`] if the DHT shut down first.
     pub async fn announce(
         &self,
         info_hash: NodeId,
@@ -369,7 +370,9 @@ impl DhtHandle {
         rx.await.ok()
     }
 
-    /// Stops the task; pending requests resolve to `None`.
+    /// Requests shutdown. Operations return final results or report
+    /// [`OpError::Cancelled`]. Peer streams close and subscribers receive
+    /// terminal events, just as when the last handle is dropped.
     pub fn shutdown(&self) {
         self.send(Command::Shutdown);
     }
@@ -524,7 +527,7 @@ impl Pending {
             let _ = r.send(Ok(()));
         }
         // BEP 44 callers were answered by their result; one that was not
-        // (no result, which does not happen) sees `None`
+        // (no result, which does not happen) sees `OpError::Cancelled`
         self.immutable.remove(&op);
         self.mutable.remove(&op);
         self.puts.remove(&op);
@@ -557,6 +560,11 @@ async fn flush(
             dht.socket_error(io_kind(&e), d.to, clock.now());
         }
     }
+    deliver_events(dht, pending, events);
+}
+
+/// Deliver terminal events even when shutdown precludes further socket I/O.
+fn deliver_events(dht: &mut Dht, pending: &mut Pending, events: &broadcast::Sender<Event>) {
     for ev in dht.drain_events() {
         pending.resolve(&ev);
         // no subscribers is fine
@@ -620,14 +628,12 @@ async fn run(
     flush(&mut dht, &sockets, &mut pending, &events, &clock).await;
     loop {
         let now = clock.now();
-        let sleep = dht
-            .next_timeout()
-            .map_or(IDLE, |t| t - now.min(t))
+        let deadline = dht.next_timeout();
+        let sleep = deadline
+            .map_or(IDLE, |t| t - now)
             .max(Duration::from_millis(1));
         tokio::select! {
-            () = tokio::time::sleep(sleep) => {
-                dht.poll(clock.now());
-            }
+            () = tokio::time::sleep(sleep) => {}
             Some(d) = inbound.recv() => {
                 dht.incoming_packet(d.socket, d.from, &d.data, clock.now());
             }
@@ -638,8 +644,16 @@ async fn run(
                 }
             }
         }
+        // A ready command or packet can repeatedly win and discard the
+        // sleep. Service the same deadline regardless of what woke us.
+        let now = clock.now();
+        if deadline.is_some_and(|t| t <= now) {
+            dht.poll(now);
+        }
         flush(&mut dht, &sockets, &mut pending, &events, &clock).await;
     }
+    dht.shutdown(clock.now());
+    deliver_events(&mut dht, &mut pending, &events);
     readers.iter().for_each(tokio::task::JoinHandle::abort);
 }
 
@@ -698,10 +712,7 @@ fn handle(dht: &mut Dht, c: Command, pending: &mut Pending, now: Time) -> bool {
         Command::State(reply) => {
             let _ = reply.send(dht.state());
         }
-        Command::Shutdown => {
-            dht.shutdown(now);
-            return false;
-        }
+        Command::Shutdown => return false,
     }
     true
 }

@@ -9,6 +9,12 @@ UNRELEASED
   - fix(tracker): an immutable and a mutable get of the same target no longer
     receive each other's results.
 
+  - fix(driver): timers that are due now run during continuous traffic; a
+    request to a silent node could stay pending for ever on a busy node.
+
+  - fix(driver): shutdown, explicit or by dropping the last handle, now delivers
+    the terminal event of every operation to subscribers.
+
   - license: our own code is now MIT. The parts derived from libtorrent stay
     BSD-3-Clause, so the crate is "MIT AND BSD-3-Clause" (it was BSD-3-Clause).
 
