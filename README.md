@@ -22,13 +22,13 @@ injectable clock and RNG; a thin tokio UDP driver sits on top behind the
 
 With the `tokio-driver` feature the whole DHT is one async handle:
 
-```rust,ignore
+```rust,no_run
 use frostwire_dht::driver::DhtHandle;
 use frostwire_dht::settings::DhtSettings;
 use frostwire_dht::bencode::Entry;
 use std::time::Duration;
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> std::io::Result<()> {
     let dht = DhtHandle::bind(&["0.0.0.0:6881".parse().unwrap()], DhtSettings::default()).await?;
     dht.bootstrap(&["router.bittorrent.com:6881", "dht.libtorrent.org:25401"]).await?;
@@ -51,9 +51,11 @@ async fn main() -> std::io::Result<()> {
 
 Every operation completes: `lookup_peers` returns when the lookup finishes
 (its timeout is only an upper bound), `get_peers` returns a stream that ends
-with the lookup, `announce`, `bootstrap`, `sample_infohashes`,
-`direct_request` and the BEP 44 calls resolve when they are done, or to
-`None` if the DHT shut down first. With the sans-IO `tracker::Dht` each
+with the lookup, `save_state` returns `None` after shutdown, `bootstrap` maps
+operation errors to `io::Error`, and `announce`, `bootstrap_endpoints`,
+`sample_infohashes`, `direct_request` and the BEP 44 calls return
+`Result<_, OpError>` (yielding `Err(OpError::Cancelled)` if the DHT shut down
+first). With the sans-IO `tracker::Dht` each
 operation returns an `OpId`; its results arrive as `Event::Operation { op,
 result }` and it ends exactly once with `Event::OperationDone { op }` (or
 `Event::OperationCancelled { op }` on shutdown or socket removal), so

@@ -43,6 +43,7 @@ jobs:
       - run: make fmt-check
       - run: make check
       - run: make clippy
+      - run: make clippy-security
       - run: make test
       - run: make doc
       - run: make parity-check

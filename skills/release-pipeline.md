@@ -89,10 +89,10 @@ Phase 1 before tagging.
    gh run list --branch master --limit 5
    gh run watch <id> --exit-status
    ```
-2. Commit the release bump (`Cargo.toml`, `Cargo.lock`, `changelog.txt` header
-   `X.Y.Z (YYYY-MM-DD)` replacing `UNRELEASED`, and `README.md` if needed) as
-   `release: vX.Y.Z`, push `master`, and wait for CI to go green on the exact
-   release commit.
+2. Commit the release bump (`Cargo.toml`, `Cargo.lock`, `fuzz/Cargo.lock`,
+   `changelog.txt` header `X.Y.Z (YYYY-MM-DD)` replacing `UNRELEASED`, and
+   `README.md` if needed) as `release: vX.Y.Z`, push `master`, and wait for CI
+   to go green on the exact release commit.
 3. Tag and push the annotated tag:
    ```bash
    git tag -a vX.Y.Z -m "frostwire-dht vX.Y.Z" <sha>

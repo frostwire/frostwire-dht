@@ -39,3 +39,8 @@ pub mod traversal;
 pub mod types;
 
 pub use sha1_hash::Sha1Hash;
+
+// Compiles the README example with the doc tests.
+#[cfg(all(doctest, feature = "tokio-driver"))]
+#[doc = include_str!("../README.md")]
+mod readme_doctest {}

@@ -15,6 +15,12 @@ UNRELEASED
   - fix(driver): shutdown, explicit or by dropping the last handle, now delivers
     the terminal event of every operation to subscribers.
 
+  - docs: the README example is compiled by the tests, and the README and
+    ARCHITECTURE.md match the Result<_, OpError> API.
+
+  - ci: default features are checked and documented, make clippy-security gates
+    every push, and fuzz/Cargo.lock is locked and audited.
+
   - license: our own code is now MIT. The parts derived from libtorrent stay
     BSD-3-Clause, so the crate is "MIT AND BSD-3-Clause" (it was BSD-3-Clause).
 

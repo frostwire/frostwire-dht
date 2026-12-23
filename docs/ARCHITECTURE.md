@@ -32,8 +32,8 @@ is passed in:
 * Fuzzing: a state machine that takes bytes in and returns bytes out is
   directly fuzzable (`fuzz/fuzz_targets/`), with no sockets in the loop.
 * One implementation serves tokio, async-std, a mio loop, or an embedded
-  event loop; the crate does not pick a runtime. The tokio driver is a
-  feature (`tokio-driver`), about a hundred lines.
+  event loop; the crate does not pick a runtime. The tokio driver sits behind
+  the `tokio-driver` feature.
 
 **The cycle problem.** libtorrent's `node`, `rpc_manager`, `observer` and
 `traversal_algorithm` hold raw pointers to one another (an observer points
@@ -117,38 +117,37 @@ verifies.
 ```rust
 // Construction. Settings and state are plain values.
 let settings = DhtSettings::default();
-let state    = DhtState::load(&bytes)?;           // or DhtState::default()
-let mut dht  = Dht::builder(settings)
+let state    = DhtState::load(&bytes)?;               // or DhtState::default()
+let builder  = Dht::builder(settings.clone())
     .state(state)
-    .storage(Box::new(DefaultStorage::new(&settings)))   // or your own
-    .build();
+    .storage(Box::new(DefaultStorage::with_system(&settings))); // or your own
 
 // tokio driver (feature `tokio-driver`)
-let handle = DhtHandle::bind("0.0.0.0:6881".parse()?, dht).await?;
+let handle = DhtHandle::bind_with(&["0.0.0.0:6881".parse()?], builder).await?;
 
-handle.bootstrap(["router.bittorrent.com:6881"]).await?;
+handle.bootstrap(&["router.bittorrent.com:6881"]).await?;
 
 // BEP 5
-let peers: PeerStream = handle.get_peers(info_hash);      // Stream<Item = Vec<SocketAddr>>
-handle.announce(info_hash, listen_port, AnnounceFlags::SEED).await?;
+let mut peers = handle.get_peers(info_hash);          // mpsc::UnboundedReceiver<Vec<SocketAddr>>
+let peers     = handle.announce(info_hash, listen_port, AnnounceFlags::SEED).await?;
 
 // BEP 44
-let target = handle.put_immutable(Entry::from("hello")).await?;
-let item   = handle.get_immutable(target).await?;
-handle.put_mutable(&secret_key, salt, |current| next_value).await?;   // CAS via seq
-let item   = handle.get_mutable(public_key, salt).await?;
+let (target, acks) = handle.put_immutable(Entry::from("hello")).await?;
+let value          = handle.get_immutable(target).await?;
+let acks           = handle.put_mutable(public_key, salt, Arc::new(move |item| {
+    let seq = SequenceNumber(item.seq().0.max(0) + 1);
+    *item = Item::signed(next_value.clone(), salt, seq, &public_key, &secret_key).unwrap();
+})).await?;                                           // CAS via seq
+let item           = handle.get_mutable(public_key, salt).await?;
 
 // BEP 51
 let sample = handle.sample_infohashes(node_endpoint, target).await?;
 
-// BEP 33
-let scrape = handle.scrape(info_hash).await?;            // seeds/downloaders estimate
-
-// Observability: a stream of Event (alerts) the owner can ignore or log.
-let mut events = handle.events();                        // incoming/outgoing queries,
-                                                         // routing bucket changes, errors
+// Observability: a broadcast stream of Event (alerts) the owner can ignore or log.
+let mut events = handle.events();                     // incoming/outgoing queries,
+                                                      // routing bucket changes, errors
 // Persistence
-let bytes = handle.save_state().await?.encode();         // node IDs + routing nodes
+let bytes = handle.save_state().await.unwrap().encode(); // node IDs + routing nodes
 ```
 
 Without tokio the same operations are methods on `Dht` taking `now` and
@@ -156,7 +155,7 @@ returning the datagrams to send; see `Node` in PORTING.md WP4.
 
 ## 6. Engineering rules (from `skills/`)
 
-`#![forbid(unsafe_code)]`, `#![warn(missing_docs)]`; every item documented
+`#![forbid(unsafe_code)]`, `#![deny(missing_docs)]`; every item documented
 with the libtorrent function it corresponds to; tests only in `tests/`
 (porting libtorrent's cases under snake_case names with a comment naming the
 `TEST_CASE`); every parser/loader of untrusted input has a cargo-fuzz target

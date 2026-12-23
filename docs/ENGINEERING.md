@@ -9,19 +9,20 @@ CloudLLM-ai Rust crates: the workflow files are thin, the logic is in the
 
 | Workflow | Triggers | What it answers |
 |---|---|---|
-| `ci.yml` | push to master, pull request, manual | Does it build, lint, test, document, pass the 100% parity gate, hold its MSRV, meet the coverage gate, and replay the fuzz corpora? |
+| `ci.yml` | push to master, pull request, manual | Does it build (all features and default), lint (including security lints), test, document, pass the 100% parity gate, hold its MSRV, meet the coverage gate, and replay the fuzz corpora? |
 | `audit.yml` | push to master, pull request, **daily**, manual | Is any dependency vulnerable, unmaintained, yanked, wrongly licensed or from an unexpected source? |
 | `fuzz.yml` | **weekly** (Monday), manual, called by `security.yml` | Does coverage-guided fuzzing of every target find anything new? |
 | `bench.yml` | **weekly** (Sunday), manual, pull requests touching `src/` or `benches/` (advisory) | Did anything get slower? |
 | `soak.yml` | **weekly** (Saturday), manual | Does a simulated network under churn and BEP 44 traffic keep working and keep its state bounded? |
 | `security.yml` | **weekly** (Monday), manual | One review: audit, security lints, unsafe inventory, a longer fuzz pass. |
+| `verify.yml` | push to master/formal-verification, pull request (paths), manual | Do the Lean proofs in `verify/` hold for `src/kernels.rs`? |
 
 Rules the workflows follow:
 
 - **A step is a `make` target.** `make fmt-check`, `make coverage`, `make deny`
   do the same thing on your laptop and on the runner. If you change what a job
   does, you change the `Makefile` or a script, not YAML.
-- **Actions are pinned by major version** (`actions/checkout@v4`,
+- **Actions are pinned by major version** (`actions/checkout@v7`,
   `taiki-e/install-action@v2`) and tools by exact version (`cargo-deny@0.20.2`,
   `cargo-fuzz 0.13.2`). Dependabot opens a pull request when a newer action
   exists.
@@ -67,6 +68,11 @@ not change):
 - **bans**: wildcard version requirements are denied; duplicate versions of one
   crate are a warning (today `syn`).
 - **sources**: crates.io only.
+
+`make deny` also checks the separate `fuzz/` workspace (`fuzz/Cargo.lock`) for
+`advisories`, `sources` and lockfile freshness without loosening `deny.toml`
+(`libfuzzer-sys` is NCSA-licensed and `fuzz/Cargo.toml` references the crate by
+path).
 
 There are no advisory `ignore` entries: the dependency tree (`crc32c`,
 `curve25519-dalek`, `getrandom`, `sha1`, `sha2`, `thiserror`, and tokio behind
@@ -166,16 +172,14 @@ so only inputs that add coverage stay, and commits the result. CI never pushes.
 
 One run, Monday 05:11 UTC, four jobs. Findings are in the job summaries.
 
-1. **audit**: `make deny` (a gate, as above) and `cargo audit` (a report; see
-   the table above for why it says more than `cargo deny`).
+1. **audit**: `make deny` (a gate, as above) and `cargo audit` (a report over
+   the full lockfile, including entries cargo never builds).
 2. **lints**: `make clippy-security` on shipped code (`--lib`, not tests).
-   - *Gate*, clean today: `clippy::unwrap_used`, `todo`, `unimplemented`,
-     `dbg_macro`, `mem_forget` are denied. This job and `ci.yml`'s `verify`
-     job are separate, so a new `unwrap()` is caught here; promote the gate into
-     `ci.yml` by adding `make clippy-security` after `make clippy` if you want it
-     per push.
-   - *Report*, not clean today (counts on 2026-11-06): `arithmetic_side_effects`
-     215, `indexing_slicing` 145, `expect_used` 30, `panic` 3. They are listed per
+   - *Gate*, clean today and also run per push/PR in `ci.yml`'s `verify` job:
+     `clippy::unwrap_used`, `todo`, `unimplemented`, `dbg_macro`, `mem_forget`
+     are denied.
+   - *Report*, not clean today (counts at `e4378cf`): `arithmetic_side_effects`
+     220, `indexing_slicing` 146, `expect_used` 29, `panic` 3. They are listed per
      file in the summary. They are not gated because they are mostly
      intentional: bounds are checked on the line above, counters cannot
      overflow in a process lifetime, and the `expect`s and `panic!`s are mostly

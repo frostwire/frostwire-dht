@@ -74,8 +74,11 @@ msrv: ## Type-check on the minimum supported Rust version (MSRV, default 1.88)
 	${CARGO_CMD} +$(MSRV) check --release --all-targets --all-features --locked
 
 # Dependency policy from deny.toml: advisories, licenses, bans, sources (cargo install cargo-deny).
+# fuzz/ is a separate workspace (libfuzzer-sys is NCSA-licensed and links the crate by path),
+# so it is checked for advisories, sources and lockfile freshness without loosening deny.toml.
 deny: ## Check dependencies against deny.toml (advisories, licenses, bans, sources)
 	cargo deny --locked check
+	cargo deny --manifest-path fuzz/Cargo.toml --locked check advisories sources
 
 # RUSTFLAGS is cleared so CI's `-D warnings` does not turn the report lints into errors.
 clippy-security: ## Gate on unwrap/todo/dbg lints in shipped code; report panics, indexing, arithmetic
@@ -124,22 +127,28 @@ soak: ## Soak test: SOAK_SECONDS (default 600) of simulated DHT churn and BEP 44
 	SOAK_SECONDS=$(SOAK_SECONDS) ${CARGO_CMD} test --release --all-features --locked --test soak -- --ignored --nocapture soak_long
 
 # Fuzzing needs nightly and cargo-fuzz (cargo install cargo-fuzz); it is not part of `make ci`.
+# cargo-fuzz does not accept `--locked`, so `cargo fetch --locked` verifies fuzz/Cargo.lock and
+# populates the cache before running cargo-fuzz offline.
 fuzz-build: ## Build every fuzz target (needs nightly and cargo-fuzz)
-	${CARGO_CMD} +nightly fuzz build $(FUZZ_FLAGS)
+	${CARGO_CMD} fetch --manifest-path fuzz/Cargo.toml --locked
+	CARGO_NET_OFFLINE=true ${CARGO_CMD} +nightly fuzz build $(FUZZ_FLAGS)
 
 fuzz-targets: ## List the fuzz targets as a JSON array (the CI matrix reads this)
 	@${CARGO_CMD} +nightly fuzz list | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().split()))'
 
 fuzz-replay: ## Replay each committed fuzz corpus once (fast regression pass)
-	for t in $$(${CARGO_CMD} +nightly fuzz list); do ${CARGO_CMD} +nightly fuzz run $(FUZZ_FLAGS) $$t fuzz/corpus/$$t -- -runs=0 || exit 1; done
+	${CARGO_CMD} fetch --manifest-path fuzz/Cargo.toml --locked
+	for t in $$(${CARGO_CMD} +nightly fuzz list); do CARGO_NET_OFFLINE=true ${CARGO_CMD} +nightly fuzz run $(FUZZ_FLAGS) $$t fuzz/corpus/$$t -- -runs=0 || exit 1; done
 
-fuzz-cmin: ## Minimize one target's corpus in place before committing it: make fuzz-cmin TARGET=names
+fuzz-cmin: ## Minimize one target's corpus in place before committing it: make fuzz-cmin TARGET=dht_ops
 	@test -n "$(TARGET)" || { echo "usage: make fuzz-cmin TARGET=<name>"; exit 1; }
-	${CARGO_CMD} +nightly fuzz cmin $(FUZZ_FLAGS) $(TARGET) fuzz/corpus/$(TARGET)
+	${CARGO_CMD} fetch --manifest-path fuzz/Cargo.toml --locked
+	CARGO_NET_OFFLINE=true ${CARGO_CMD} +nightly fuzz cmin $(FUZZ_FLAGS) $(TARGET) fuzz/corpus/$(TARGET)
 
-fuzz: ## Fuzz one target: make fuzz TARGET=names FUZZ_SECONDS=60
+fuzz: ## Fuzz one target: make fuzz TARGET=dht_ops FUZZ_SECONDS=60
 	@test -n "$(TARGET)" || { echo "usage: make fuzz TARGET=<name> [FUZZ_SECONDS=60]"; exit 1; }
-	${CARGO_CMD} +nightly fuzz run $(FUZZ_FLAGS) $(TARGET) -- -max_total_time=$(FUZZ_SECONDS)
+	${CARGO_CMD} fetch --manifest-path fuzz/Cargo.toml --locked
+	CARGO_NET_OFFLINE=true ${CARGO_CMD} +nightly fuzz run $(FUZZ_FLAGS) $(TARGET) -- -max_total_time=$(FUZZ_SECONDS)
 
 # Format the code
 fmt: ## Format the code using cargo fmt
@@ -149,9 +158,11 @@ fmt: ## Format the code using cargo fmt
 fmt-check: ## Fail if anything is unformatted
 	${CARGO_CMD} fmt --check
 
-# Check for errors without building. --all-targets covers bins, tests and benches.
+# Check for errors without building. --all-targets covers bins, tests and benches
+# under both all features and the default feature set (sans-IO without tokio-driver).
 check: ## Run cargo check --release to analyze the code without compiling
 	${CARGO_CMD} check --release --all-targets --all-features --locked
+	${CARGO_CMD} check --release --all-targets --locked
 
 # Strict linter, fails on warnings and suggests fixes
 clippy: ## Run clippy and fail on warnings
@@ -161,9 +172,10 @@ clippy: ## Run clippy and fail on warnings
 test: ## Run all tests using cargo test --release
 	${CARGO_CMD} test --release --all-features --locked
 
-# Generate documentation. Broken intra-doc links fail the build.
+# Generate documentation. Broken intra-doc links fail the build (all features and default).
 doc: ## Generate project documentation using cargo doc --release
 	RUSTDOCFLAGS="-D warnings" ${CARGO_CMD} doc --release --all-features --no-deps --locked
+	RUSTDOCFLAGS="-D warnings" ${CARGO_CMD} doc --release --no-deps --locked
 
 # Publish to crates.io
 publish: ## Publish frostwire-dht to crates.io
