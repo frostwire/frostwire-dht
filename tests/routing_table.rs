@@ -1892,6 +1892,36 @@ fn test_find_node_matches_sorting_every_bucket() {
     }
 }
 
+/// All 20 bytes of an ID count when `find_node` picks the closest nodes: here
+/// the nodes of a bucket differ only in one of the last four.
+#[test]
+fn test_find_node_compares_the_last_bytes_of_an_id() {
+    for byte in 16..20 {
+        let mut t = v4_table(id_with(0x00, 0), 8, &plain_settings());
+        let id = |n: u8| {
+            let mut id = id_with(0x80, 0);
+            id.0[byte] = n;
+            id
+        };
+        for n in 0..8u8 {
+            let from = ep4(&format!("{}.1.1.1", n + 1), 1);
+            assert!(t.node_seen(id(n), from, 10, now()));
+        }
+        for target in 0..8u8 {
+            let mut got: Vec<_> = t
+                .find_node(&id(target), FindNodeOptions::NONE, 3)
+                .iter()
+                .map(|n| n.id)
+                .collect();
+            got.sort_unstable();
+            // distances 0, 1 and 2
+            let mut want = [id(target), id(target ^ 1), id(target ^ 2)];
+            want.sort_unstable();
+            assert_eq!(got, want, "byte {byte}, target {target}");
+        }
+    }
+}
+
 /// Without `restrict_routing_ips` one endpoint can be cached under several
 /// IDs. A sign of life then concerns the first of them in table order, not
 /// the one with the same ID (libtorrent `find_node(udp::endpoint)`).
