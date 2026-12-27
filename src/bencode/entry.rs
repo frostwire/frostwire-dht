@@ -17,6 +17,10 @@ use std::ops::Bound;
 
 use super::bdecode::{Node, NodeKind};
 
+/// Initial capacity for an encoded message, in bytes: most queries and
+/// responses fit, so the buffer rarely grows.
+const TYPICAL_MESSAGE: usize = 512;
+
 /// An owned bencoded value.
 ///
 /// Dictionaries are `BTreeMap`s keyed by raw bytes, so [`Entry::encode`]
@@ -202,7 +206,7 @@ impl Entry {
             Self::Undefined => &empty,
             other => panic!("Entry::encode_with on a non-dictionary: {other:?}"),
         };
-        let mut out = Vec::new();
+        let mut out = Vec::with_capacity(TYPICAL_MESSAGE);
         out.push(b'd');
         for (k, v) in map.range::<[u8], _>((Bound::Unbounded, Bound::Excluded(key))) {
             encode_str(k, &mut out);
