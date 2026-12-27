@@ -126,3 +126,18 @@ fn test_sha1_hash_views_and_hex_roundtrip() {
     assert!(Sha1Hash::from_slice(&[0; 19]).is_none());
     assert!(Sha1Hash::from_hex("zz").is_err());
 }
+
+/// String length prefixes and integers encode in plain decimal at every
+/// digit-count boundary.
+#[test]
+fn test_entry_encodes_lengths_and_integers_in_decimal() {
+    use frostwire_dht::bencode::Entry;
+
+    for len in [0usize, 1, 9, 10, 11, 99, 100, 101, 999, 1000, 12_345] {
+        let expected = [format!("{len}:").into_bytes(), vec![b'x'; len]].concat();
+        assert_eq!(Entry::Str(vec![b'x'; len]).encode(), expected);
+    }
+    for v in [0, 1, -1, 9, 10, -10, i64::MAX, i64::MIN] {
+        assert_eq!(Entry::Int(v).encode(), format!("i{v}e").into_bytes());
+    }
+}

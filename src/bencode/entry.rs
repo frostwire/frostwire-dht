@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::io::Write as _;
 use std::ops::Bound;
 
 use super::bdecode::{Node, NodeKind};
@@ -166,9 +167,7 @@ impl Entry {
     pub fn encode_into(&self, out: &mut Vec<u8>) {
         match self {
             Self::Int(v) => {
-                out.push(b'i');
-                out.extend_from_slice(v.to_string().as_bytes());
-                out.push(b'e');
+                let _ = write!(out, "i{v}e"); // writing to a Vec cannot fail
             }
             Self::Str(s) => encode_str(s, out),
             Self::List(items) => {
@@ -237,9 +236,25 @@ impl Entry {
 }
 
 fn encode_str(s: &[u8], out: &mut Vec<u8>) {
-    out.extend_from_slice(s.len().to_string().as_bytes());
+    push_decimal(s.len(), out);
     out.push(b':');
     out.extend_from_slice(s);
+}
+
+/// Appends `n` in decimal. Every string of a message has a length prefix,
+/// so this neither allocates nor goes through the formatter.
+fn push_decimal(mut n: usize, out: &mut Vec<u8>) {
+    let mut digits = [0u8; 20]; // u64::MAX has 20
+    let mut at = digits.len();
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    out.extend_from_slice(&digits[at..]);
 }
 
 impl fmt::Display for Entry {
