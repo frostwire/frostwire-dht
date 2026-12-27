@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::ops::Bound;
 
 use super::bdecode::{Node, NodeKind};
 
@@ -185,6 +186,37 @@ impl Entry {
             }
             Self::Undefined => out.extend_from_slice(b"0:"),
         }
+    }
+
+    /// Bencodes this dictionary as if `key` were set to the string `value`:
+    /// the bytes of `set(key, value)` then [`Entry::encode`], without copying
+    /// or changing the entry.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `self` is a defined non-dictionary value, like
+    /// [`Entry::set`].
+    pub(crate) fn encode_with(&self, key: &[u8], value: &[u8]) -> Vec<u8> {
+        let empty = BTreeMap::new();
+        let map = match self {
+            Self::Dict(map) => map,
+            Self::Undefined => &empty,
+            other => panic!("Entry::encode_with on a non-dictionary: {other:?}"),
+        };
+        let mut out = Vec::new();
+        out.push(b'd');
+        for (k, v) in map.range::<[u8], _>((Bound::Unbounded, Bound::Excluded(key))) {
+            encode_str(k, &mut out);
+            v.encode_into(&mut out);
+        }
+        encode_str(key, &mut out);
+        encode_str(value, &mut out);
+        for (k, v) in map.range::<[u8], _>((Bound::Excluded(key), Bound::Unbounded)) {
+            encode_str(k, &mut out);
+            v.encode_into(&mut out);
+        }
+        out.push(b'e');
+        out
     }
 
     /// Copies a decoded [`Node`] into an owned entry (libtorrent builds an

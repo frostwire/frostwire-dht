@@ -270,3 +270,36 @@ fn test_client_version_encoding_saturates_patch_at_15() {
         )
     );
 }
+
+/// Every datagram carries our client version under `v` in its sorted place,
+/// replacing one the embedder put in a direct request, and the rest of the
+/// message is encoded unchanged.
+#[test]
+fn test_outgoing_datagram_carries_the_client_version_in_order() {
+    use frostwire_dht::bencode::{decode, Entry};
+    use frostwire_dht::rng::TestRng;
+    use frostwire_dht::settings::DhtSettings;
+    use frostwire_dht::tracker::{Dht, CLIENT_VERSION};
+
+    for theirs in [None, Some("XX\x01\x02")] {
+        let mut dht = Dht::builder(DhtSettings::default())
+            .rng(Box::new(TestRng::new(1)))
+            .build();
+        dht.add_socket("10.0.0.2:6881".parse().unwrap(), None, t(0));
+        let mut e = Entry::dict();
+        e.set("q", "x").set("zz", 7).set("a", Entry::dict());
+        if let Some(v) = theirs {
+            e.set("v", v);
+        }
+        dht.direct_request("10.0.0.9:5555".parse().unwrap(), e, t(0));
+        let sent = dht.poll_transmit().expect("the request goes out").payload;
+
+        let node = decode(&sent).unwrap();
+        assert_eq!(node.has_soft_error(), None, "sorted, no duplicate keys");
+        let keys: Vec<_> = node.dict_iter().map(|(k, _)| k.string_value()).collect();
+        assert_eq!(keys, [&b"a"[..], b"q", b"t", b"v", b"y", b"zz"]);
+        assert_eq!(node.dict_find_string_value(b"v", b""), CLIENT_VERSION);
+        assert_eq!(node.dict_find_int_value(b"zz", 0), 7);
+        assert_eq!(Entry::from_node(&node).encode(), sent);
+    }
+}

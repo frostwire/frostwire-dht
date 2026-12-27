@@ -240,9 +240,7 @@ impl Transport for TrackerTransport<'_> {
     }
 
     fn send_packet(&mut self, msg: &Entry, dst: SocketAddr) -> bool {
-        let mut e = msg.clone();
-        e.set("v", CLIENT_VERSION.to_vec());
-        let payload = e.encode();
+        let payload = msg.encode_with(b"v", &CLIENT_VERSION);
         // The quota is charged even if the packet is then dropped for lack
         // of a socket, as in libtorrent; it only blocks *incoming* queries.
         self.quota.charge(payload.len());
