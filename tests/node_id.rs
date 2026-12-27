@@ -3,11 +3,13 @@
 //! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
 //! Arvid Norberg and contributors, plus the BEP 42 reference vectors.
 
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
 use frostwire_dht::node_id::{
     compare_ref, distance, distance_exp, generate_id, generate_id_impl, generate_prefix_mask,
     generate_random_id, matching_prefix, min_distance_exp, verify_id, IdSecret, NodeId,
 };
-use frostwire_dht::rng::TestRng;
+use frostwire_dht::rng::{Rng, TestRng};
 use frostwire_dht::testing::{addr4, addr6, rand_v4, to_hash};
 use frostwire_dht::Sha1Hash;
 
@@ -274,4 +276,30 @@ fn test_sha1_hash_basics() {
     assert!(Sha1Hash::from_slice(&[0; 19]).is_none());
     let n: NodeId = "ff".repeat(20).parse().unwrap();
     assert_eq!(n, Sha1Hash::MAX);
+}
+
+/// `verify_id` accepts exactly the IDs whose first 21 bits are the ones
+/// `generate_id_impl` derives from the address and the last byte, for both
+/// families; the bits after them do not matter.
+#[test]
+fn test_verify_id_compares_the_first_21_bits() {
+    let mut rng = TestRng::new(21);
+    for i in 0..2000 {
+        let ip: IpAddr = if i % 2 == 0 {
+            Ipv4Addr::from((rng.next_u32() & 0x00ff_ffff) | 0x5000_0000).into()
+        } else {
+            let h = rng.random_hash().0;
+            let mut o = <[u8; 16]>::try_from(&h[..16]).unwrap();
+            o[0] = 0x20;
+            Ipv6Addr::from(o).into()
+        };
+        let r = rng.next_u32();
+        let id = generate_id_impl(ip, r, &mut rng);
+        assert!(verify_id(&id, ip));
+        for bit in 0..152 {
+            let mut other = id;
+            other.0[bit / 8] ^= 0x80 >> (bit % 8);
+            assert_eq!(verify_id(&other, ip), bit >= 21, "bit {bit} of {id}");
+        }
+    }
 }

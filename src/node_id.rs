@@ -93,16 +93,7 @@ pub fn min_distance_exp(n1: &NodeId, ids: &[NodeId]) -> i32 {
 /// ```
 #[must_use]
 pub fn generate_id_impl(ip: IpAddr, r: u32, rng: &mut dyn Rng) -> NodeId {
-    const V4_MASK: [u8; 4] = [0x03, 0x0f, 0x3f, 0xff];
-    const V6_MASK: [u8; 8] = [0x01, 0x03, 0x07, 0x0f, 0x1f, 0x3f, 0x7f, 0xff];
-    let mut octets: Vec<u8> = match ip {
-        IpAddr::V4(a) => a.octets().to_vec(),
-        IpAddr::V6(a) => a.octets()[..8].to_vec(),
-    };
-    let mask: &[u8] = if ip.is_ipv4() { &V4_MASK } else { &V6_MASK };
-    octets.iter_mut().zip(mask).for_each(|(o, m)| *o &= m);
-    octets[0] |= ((r & 0x7) << 5) as u8;
-    let c = crc32c::crc32c(&octets);
+    let c = id_prefix(ip, r);
 
     let mut id = [0u8; 20];
     id[0] = (c >> 24) as u8;
@@ -111,6 +102,20 @@ pub fn generate_id_impl(ip: IpAddr, r: u32, rng: &mut dyn Rng) -> NodeId {
     rng.fill_bytes(&mut id[3..19]);
     id[19] = (r & 0xff) as u8;
     Sha1Hash(id)
+}
+
+/// The BEP 42 checksum of `ip` and `r`, whose first 21 bits start the ID.
+fn id_prefix(ip: IpAddr, r: u32) -> u32 {
+    const V4_MASK: u32 = 0x030f_3fff;
+    const V6_MASK: u64 = 0x0103_070f_1f3f_7fff;
+    let r = r & 0x7;
+    match ip {
+        IpAddr::V4(a) => crc32c::crc32c(&((u32::from(a) & V4_MASK) | (r << 29)).to_be_bytes()),
+        IpAddr::V6(a) => {
+            let prefix = (u128::from(a) >> 64) as u64;
+            crc32c::crc32c(&((prefix & V6_MASK) | (u64::from(r) << 61)).to_be_bytes())
+        }
+    }
 }
 
 /// Generates a BEP 42 ID for the node's external address (libtorrent
@@ -131,13 +136,8 @@ pub fn verify_id(nid: &NodeId, source_ip: IpAddr) -> bool {
     if is_local(source_ip) {
         return true;
     }
-    // `rng` is unused for the bits compared below; any source will do.
-    let h = generate_id_impl(
-        source_ip,
-        u32::from(nid[19]),
-        &mut crate::rng::TestRng::new(0),
-    );
-    nid[0] == h[0] && nid[1] == h[1] && (nid[2] & 0xf8) == (h[2] & 0xf8)
+    let claimed = u32::from_be_bytes([nid[0], nid[1], nid[2], 0]);
+    (claimed ^ id_prefix(source_ip, u32::from(nid[19]))) >> 11 == 0
 }
 
 /// A uniformly random ID: the SHA-1 of 20 random bytes (libtorrent
