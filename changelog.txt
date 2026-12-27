@@ -24,6 +24,10 @@ UNRELEASED
   - ci: the benchmark check times the baseline commit on the same machine
     instead of comparing with times from another runner.
 
+  - bench: the generated addresses are uniform (one address bit was forced on,
+    which made some BEP 42 ID prefixes impossible), and the new large_dht group
+    measures the 18-bucket table of a node in a DHT of a million nodes.
+
   - license: our own code is now MIT. The parts derived from libtorrent stay
     BSD-3-Clause, so the crate is "MIT AND BSD-3-Clause" (it was BSD-3-Clause).
 

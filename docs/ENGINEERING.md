@@ -206,7 +206,8 @@ findings should be treated as leads to verify, not as results.
 
 `make bench` runs the Criterion suite in `benches/` (`routing_table`: `find_node`
 on a full table, `node_seen` into a populated table and on a known node,
-`classify_prefix`). `make bench-json` reduces them to
+`classify_prefix`, and the `large_dht` group: the same operations on the table a
+node has in a DHT of a million nodes). `make bench-json` reduces them to
 `target/bench/current.json`: the **median** time of each benchmark in
 nanoseconds, medians because a mean is dragged around by the one slow iteration
 a noisy neighbour causes.
