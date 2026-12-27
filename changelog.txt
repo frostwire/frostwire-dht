@@ -24,6 +24,9 @@ UNRELEASED
   - fix(node): with privacy_lookups on, get_peers and announce end after the
     second phase; they ended after the first, before any peer was found.
 
+  - fix(driver): a request the operating system refuses to send fails at once
+    for every send error; most waited 15 s for an answer.
+
   - docs: the README example is compiled by the tests, and the README and
     ARCHITECTURE.md match the Result<_, OpError> API.
 

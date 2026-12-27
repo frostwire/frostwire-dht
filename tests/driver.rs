@@ -344,3 +344,18 @@ async fn test_driver_shutdown_broadcasts_terminal_event() {
 async fn test_driver_last_handle_broadcasts_terminal_event() {
     check_shutdown(false).await;
 }
+
+/// A request the operating system refuses to send fails at once instead of
+/// waiting 15 s for an answer. Sending to the broadcast address is refused
+/// without `SO_BROADCAST`, so nothing leaves the machine.
+#[tokio::test]
+async fn test_driver_send_error_fails_the_request_at_once() {
+    let to: std::net::SocketAddr = "255.255.255.255:6881".parse().unwrap();
+    let probe = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    assert!(probe.send_to(b"x", to).is_err(), "the OS refuses to send");
+    let n = node().await;
+    tokio::time::timeout(Duration::from_secs(5), n.bootstrap_endpoints(vec![to]))
+        .await
+        .expect("the bootstrap ends without waiting for the timeout")
+        .expect("bootstrap accepted");
+}
