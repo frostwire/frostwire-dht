@@ -45,3 +45,7 @@ criterion = { version = "0.8", default-features = false, features = ["cargo_benc
 [[bench]]
 name = "routing_table"
 harness = false
+
+[[bench]]
+name = "packet_path"
+harness = false
