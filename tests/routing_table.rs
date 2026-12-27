@@ -1828,3 +1828,66 @@ fn test_table_ops_forwards_to_the_table() {
     let t: &dyn TableOps = &real;
     assert_eq!(t.router_nodes(), [ep4("9.9.9.9", 6881)]);
 }
+
+/// `n` nodes with IDs that share 0 to 17 leading bits with `table`'s, so that
+/// every bucket fills up; about one in five has failed once.
+fn fill_deep(table: &mut RoutingTable, rng: &mut TestRng, n: u32) {
+    for i in 0..n {
+        let mut id = rng.random_hash();
+        share_prefix(&mut id, &table.id(), (i % 18) as usize);
+        let ip = IpAddr::from((0x0800_0000 + i * 0x101).to_be_bytes());
+        let rtt = (rng.next_u32() % 5 * 40) as u16;
+        table.node_seen(id, SocketAddr::new(ip, 6881), rtt, now());
+        if i % 5 == 0 {
+            table.node_failed(&id, SocketAddr::new(ip, 6881));
+        }
+    }
+}
+
+/// Copies the first `bits` bits of `from` to `id`.
+fn share_prefix(id: &mut NodeId, from: &NodeId, bits: usize) {
+    for bit in 0..bits {
+        let mask = 0x80 >> (bit % 8);
+        id.0[bit / 8] = (id.0[bit / 8] & !mask) | (from.0[bit / 8] & mask);
+    }
+}
+
+/// `find_node` selects what libtorrent does: whole buckets, the target's
+/// first, then the ones closer to us, then the farther ones, and the closest
+/// nodes of the last one needed. The reference here sorts every bucket.
+#[test]
+fn test_find_node_matches_sorting_every_bucket() {
+    let mut rng = TestRng::new(77);
+    let mut t = v4_table(rng.random_hash(), 8, &plain_settings());
+    fill_deep(&mut t, &mut rng, 3000);
+    let last = t.num_active_buckets() - 1;
+    assert!(last > 10, "the lookups must span several buckets");
+    for round in 0..4000usize {
+        let mut target = rng.random_hash();
+        share_prefix(&mut target, &t.id(), round % 20);
+        let count = 1 + round % 40;
+        let options = [FindNodeOptions::NONE, FindNodeOptions::INCLUDE_FAILED][round % 2];
+        let first = last.min((159 - distance_exp(&t.id(), &target)) as usize);
+
+        let mut want = Vec::new();
+        for i in (first..=last).chain((0..first).rev()) {
+            let mut bucket: Vec<_> = t.buckets()[i]
+                .live_nodes
+                .iter()
+                .filter(|n| options == FindNodeOptions::INCLUDE_FAILED || n.confirmed())
+                .map(|n| n.id)
+                .collect();
+            bucket.sort_by_key(|id| *id ^ target);
+            bucket.truncate(count - want.len());
+            want.extend(bucket);
+        }
+        want.sort_unstable();
+        let mut got: Vec<_> = t
+            .find_node(&target, options, count)
+            .iter()
+            .map(|n| n.id)
+            .collect();
+        got.sort_unstable();
+        assert_eq!(got, want, "target {target}, count {count}");
+    }
+}

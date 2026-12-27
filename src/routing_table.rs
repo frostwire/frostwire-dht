@@ -62,7 +62,6 @@
 //! * The `dht_logger` messages are not ported; the decisions they report are
 //!   visible through the return values and [`RoutingTable::write_state`].
 
-use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::net::{IpAddr, SocketAddr};
@@ -982,20 +981,18 @@ impl RoutingTable {
         if self.buckets.is_empty() {
             return Vec::new();
         }
+        let include_failed = options.contains(FindNodeOptions::INCLUDE_FAILED);
         let first = self.bucket_index_for(target);
         let mut found = Vec::with_capacity(count.min(self.bucket_limit(first)));
         // First the target's bucket and the (closer) ones after it, then the
         // (farther) ones before it.
         let order = (first..self.buckets.len()).chain((0..first).rev());
         for j in order {
-            let unsorted_start = found.len();
             let bucket = &self.buckets[j].live_nodes;
-            if options.contains(FindNodeOptions::INCLUDE_FAILED) {
-                found.extend_from_slice(bucket);
-            } else {
-                found.extend(bucket.iter().filter(|n| n.confirmed()).copied());
-            }
-            if select_closest(&mut found, count, unsorted_start, target) {
+            extend_closest(&mut found, count, target, bucket, |n| {
+                include_failed || n.confirmed()
+            });
+            if found.len() == count {
                 break;
             }
         }
@@ -1639,28 +1636,54 @@ impl RoutingTable {
     }
 }
 
-/// After appending a bucket to `found`: returns `true` when `found` holds
-/// `count` nodes or more, trimming it to the `count` closest to `target`.
+/// The XOR distance as integers, which compare faster than 20 bytes: the
+/// order is that of `*a ^ *b`.
+fn distance_key(a: &NodeId, b: &NodeId) -> (u128, u32) {
+    let split = |id: &NodeId| {
+        let (high, low) = id.0.split_at(16);
+        (
+            u128::from_be_bytes(high.try_into().expect("16 bytes")),
+            u32::from_be_bytes(low.try_into().expect("4 bytes")),
+        )
+    };
+    let ((a_high, a_low), (b_high, b_low)) = (split(a), split(b));
+    (a_high ^ b_high, a_low ^ b_low)
+}
+
+/// Appends the nodes of one bucket that `accept` lets through to `found`, up
+/// to `count` nodes in total: all of them if they fit, else the ones closest
+/// to `target`.
 ///
-/// Nodes before `unsorted_start` come from buckets closer to the target than
-/// any later bucket, so only the tail is partitioned (libtorrent's
-/// `std::nth_element` over `[unsorted_start, end)`).
-fn select_closest(
+/// Nodes already in `found` come from buckets visited earlier and are never
+/// displaced (libtorrent's `std::nth_element` over the new tail only). When
+/// the bucket may not fit, the tail is kept sorted by distance, so most nodes
+/// of a large bucket cost one comparison with the farthest node kept and are
+/// never copied.
+fn extend_closest(
     found: &mut Vec<NodeEntry>,
     count: usize,
-    unsorted_start: usize,
     target: &NodeId,
-) -> bool {
-    match found.len().cmp(&count) {
-        Ordering::Less => false,
-        Ordering::Equal => true,
-        Ordering::Greater => {
-            let by_distance =
-                |a: &NodeEntry, b: &NodeEntry| (a.id ^ *target).cmp(&(b.id ^ *target));
-            found[unsorted_start..].select_nth_unstable_by(count - unsorted_start, by_distance);
-            found.truncate(count);
-            true
+    bucket: &[NodeEntry],
+    accept: impl Fn(&NodeEntry) -> bool,
+) {
+    let start = found.len();
+    let accepted = bucket.iter().filter(|n| accept(n));
+    if bucket.len() <= count - start {
+        found.extend(accepted.copied());
+        return;
+    }
+    let mut farthest = (0, 0);
+    for n in accepted {
+        let distance = distance_key(&n.id, target);
+        if found.len() == count {
+            if distance >= farthest {
+                continue;
+            }
+            found.pop();
         }
+        let closer = found[start..].partition_point(|m| distance_key(&m.id, target) <= distance);
+        found.insert(start + closer, *n);
+        farthest = distance_key(&found[found.len() - 1].id, target);
     }
 }
 
