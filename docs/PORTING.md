@@ -574,6 +574,7 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 | 2 | `src/kademlia/get_peers.cpp:187,201` (`obfuscated_get_peers::invoke`) | the comment promises "shared prefix + 3" bits of the real info-hash, but `160 - distance_exp()` is `clz + 1`, so 4 bits past the shared prefix are revealed | **fixed**: shared prefix (`clz`) + 3, a privacy fix other nodes cannot tell apart from a random ID | `test_obfuscate_reveals_exactly_shared_prefix_plus_three_bits` |
 | 3 | `traversal_algorithm::status` over `m_running_requests` | a finished lookup stays listed (with an empty list) while requests that refer to it are in flight | kept, documented on `Traversals::status` | `test_bootstrap_pings_candidates_it_did_not_reach` |
 | 4 | `get_peers_observer::reply` | peers in a response that arrives after the lookup finished are still reported | kept (useful), documented | `test_late_response_still_reports_peers` |
+| 5 | `src/kademlia/traversal_algorithm.cpp` (`add_entry` trimming to 100 results, `observer::done`) | a reply whose nodes push its own sender off the result list marks that request done and gives its slot back; `done` then returns early, and if it was the last request in flight the lookup never continues or ends | **fixed**: `observer_done` continues the lookup when nothing is in flight | `tracker_surface::test_lookup_ends_when_a_reply_evicts_its_own_sender` |
 
 
 ## libtorrent divergences and quirks found by WP4 (node, tracker)

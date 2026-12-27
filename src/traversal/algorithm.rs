@@ -626,11 +626,18 @@ pub fn observer_short_timeout<T: Traversal + ?Sized>(
     failed(t, ctx, oid, true);
 }
 
-/// `observer::done()`: the request got a full answer. Does nothing if it is
-/// already done.
+/// `observer::done()`: the request got a full answer.
+///
+/// If it is already done, its own reply may have pushed it off the full
+/// result list, which gave its slot back. When that was the last request in
+/// flight nobody else would continue the lookup, so this does. libtorrent
+/// leaves such a lookup hanging; see `docs/PORTING.md`.
 pub fn observer_done<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>, oid: ObserverId) {
     let o = obs_mut(ctx, oid);
     if o.flags.contains(ObserverFlags::DONE) {
+        if !t.algo().done && t.algo().invoke_count == 0 && add_requests(t, ctx) {
+            t.done(ctx);
+        }
         return;
     }
     o.flags |= ObserverFlags::DONE;

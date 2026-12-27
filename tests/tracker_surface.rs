@@ -630,3 +630,70 @@ fn test_gets_of_two_kinds_sharing_a_target_do_not_mix() {
         assert_eq!(dht.operations_in_flight(), 0);
     }
 }
+
+/// A reply that pushes its own sender off the result list must not strand the
+/// lookup. Node B's 70 closer nodes fill the list past its cap of 100, so B's
+/// request is cancelled while its reply is being read; with nothing else in
+/// flight the lookup used to stop there and never end.
+#[test]
+fn test_lookup_ends_when_a_reply_evicts_its_own_sender() {
+    /// `n` nodes near `target`; a smaller `mark` is closer.
+    fn near(target: &Sha1Hash, mark: u8, n: u8, net: u8) -> Vec<(Sha1Hash, SocketAddr)> {
+        (0..n)
+            .map(|i| {
+                let mut id = *target;
+                id.0[10] ^= mark;
+                id.0[19] ^= i;
+                (id, SocketAddr::from(([net, 1, i, 1], 6881)))
+            })
+            .collect()
+    }
+    fn reply(tid: &[u8], id: &Sha1Hash, nodes: &[(Sha1Hash, SocketAddr)]) -> Vec<u8> {
+        let mut packed = Vec::new();
+        for (id, ep) in nodes {
+            packed.extend_from_slice(&id.0);
+            frostwire_dht::net::write_endpoint(ep, &mut packed);
+        }
+        let mut r = Entry::dict();
+        r.set("id", id.0).set("nodes", packed);
+        let mut e = Entry::dict();
+        e.set("y", "r").set("t", tid.to_vec()).set("r", r);
+        e.encode()
+    }
+
+    let mut at = now();
+    let (mut dht, sock) = dht();
+    dht.start(at);
+    let a = ep("80.0.0.1", 6881);
+    dht.add_router_node(a);
+    let pk = PublicKey([7; 32]);
+    let target = frostwire_dht::item::item_target_id(b"", &pk);
+    let first = near(&target, 0x80, 70, 82);
+    let (b_id, b) = first[69];
+    let second = near(&target, 0x01, 70, 83);
+    let op = dht.get_mutable_item(pk, b"", at);
+    // B answers last, when every other request of the first round is over
+    let mut b_due = None;
+    let mut b_answered = false;
+    let mut events = Vec::new();
+    // an hour in steps of 0.1 s
+    for _ in 0..36_000 {
+        for (tid, to) in queries(&mut dht, "get") {
+            if to == a {
+                dht.incoming_packet(sock, a, &reply(&tid, &Sha1Hash([1; 20]), &first), at);
+            } else if to == b {
+                b_due = Some((at + Duration::from_millis(14_500), tid));
+            }
+        }
+        if let Some((_, tid)) = b_due.take_if(|(due, _)| *due <= at) {
+            dht.incoming_packet(sock, b, &reply(&tid, &b_id, &second), at);
+            b_answered = true;
+        }
+        dht.poll(at);
+        events.extend(dht.drain_events());
+        at = at + Duration::from_millis(100);
+    }
+    assert!(b_answered, "the scenario needs B's reply");
+    assert!(done(&events, op), "the get never ended");
+    assert_eq!(dht.operations_in_flight(), 0);
+}

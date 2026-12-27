@@ -15,6 +15,9 @@ UNRELEASED
   - fix(driver): shutdown, explicit or by dropping the last handle, now delivers
     the terminal event of every operation to subscribers.
 
+  - fix(traversal): a lookup no longer hangs for ever when a reply with many
+    closer nodes pushes its own sender off the full result list.
+
   - docs: the README example is compiled by the tests, and the README and
     ARCHITECTURE.md match the Result<_, OpError> API.
 
