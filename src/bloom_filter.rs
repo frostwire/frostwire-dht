@@ -50,6 +50,18 @@ pub fn count_zero_bits(bits: &[u8]) -> usize {
     bits.iter().map(|b| b.count_zeros() as usize).sum()
 }
 
+/// The part of a key's hash a [`BloomFilter`] uses, for callers that add
+/// the same key to many filters.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct BloomKey([u8; 4]);
+
+impl BloomKey {
+    pub(crate) fn of(k: &Sha1Hash) -> Self {
+        let [a, b, c, d, ..] = k.0;
+        Self([a, b, c, d])
+    }
+}
+
 /// A bloom filter of `N` bytes with libtorrent's two-index scheme
 /// (`aux::bloom_filter<N>`).
 ///
@@ -119,8 +131,7 @@ impl<const N: usize> BloomFilter<N> {
         self.bits = [0; N];
     }
 
-    fn indices(k: &Sha1Hash) -> (usize, usize) {
-        let [a, b, c, d, ..] = k.0;
+    fn indices(BloomKey([a, b, c, d]): BloomKey) -> (usize, usize) {
         let idx1 = (u32::from(a) | (u32::from(b) << 8)) % Self::NBITS;
         let idx2 = (u32::from(c) | (u32::from(d) << 8)) % Self::NBITS;
         (idx1 as usize, idx2 as usize)
@@ -130,12 +141,17 @@ impl<const N: usize> BloomFilter<N> {
     /// positives with the filter's usual probability (libtorrent `find`).
     #[must_use]
     pub fn find(&self, k: &Sha1Hash) -> bool {
-        let (i1, i2) = Self::indices(k);
+        let (i1, i2) = Self::indices(BloomKey::of(k));
         self.bits[i1 / 8] & (1 << (i1 & 7)) != 0 && self.bits[i2 / 8] & (1 << (i2 & 7)) != 0
     }
 
     /// Adds `k` (libtorrent `set`).
     pub fn set(&mut self, k: &Sha1Hash) {
+        self.set_key(BloomKey::of(k));
+    }
+
+    /// [`BloomFilter::set`] with a key taken earlier.
+    pub(crate) fn set_key(&mut self, k: BloomKey) {
         let (i1, i2) = Self::indices(k);
         self.bits[i1 / 8] |= 1 << (i1 & 7);
         self.bits[i2 / 8] |= 1 << (i2 & 7);

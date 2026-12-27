@@ -37,7 +37,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use crate::bencode::{decode, Entry};
-use crate::bloom_filter::{hash_address, BloomFilter};
+use crate::bloom_filter::{hash_address, BloomFilter, BloomKey};
 use crate::net::write_endpoint;
 use crate::node_id::{min_distance_exp, NodeId};
 use crate::rng::{Rng, SystemRng};
@@ -202,6 +202,9 @@ struct PeerEntry {
     added: Time,
     addr: SocketAddr,
     seed: bool,
+    /// The address's key in the scrape filters. A scrape visits every peer,
+    /// so the hash is taken once, when the peer announces.
+    bloom_key: BloomKey,
 }
 
 /// One tracked torrent (libtorrent's `torrent_entry`): the peers of each
@@ -550,7 +553,7 @@ impl DhtStorage for DefaultStorage {
                 (BloomFilter::<256>::new(), BloomFilter::<256>::new());
             for p in peersv {
                 let filter = if p.seed { &mut seeds } else { &mut downloaders };
-                filter.set(&hash_address(p.addr.ip()));
+                filter.set_key(p.bloom_key);
             }
             reply.set("BFpe", downloaders.as_bytes().as_slice());
             reply.set("BFsd", seeds.as_bytes().as_slice());
@@ -601,6 +604,7 @@ impl DhtStorage for DefaultStorage {
             added: now,
             addr: endpoint,
             seed,
+            bloom_key: BloomKey::of(&hash_address(endpoint.ip())),
         };
         let i = peersv.partition_point(|p| p.addr < endpoint);
         if peersv.get(i).is_some_and(|p| p.addr == endpoint) {
