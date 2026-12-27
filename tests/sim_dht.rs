@@ -516,6 +516,48 @@ fn test_sim_dht_peer_operations_complete() {
     assert_eq!(sim.peers[me].dht.operations_in_flight(), 0);
 }
 
+/// With `privacy_lookups` on a peer lookup has two phases. The operation ends
+/// after the second, the one that finds peers, not after the first.
+#[test]
+fn test_sim_dht_privacy_lookup_delivers_peers_to_its_operation() {
+    let mut sim = SimNet::new(7);
+    let (_, routers4) = build_network(&mut sim, 60, false, 71);
+    let (announcer, _) = session(&mut sim, &routers4, &[], 700);
+    let (me, _) = session(&mut sim, &routers4, &[], 800);
+    let private = frostwire_dht::settings::DhtSettings {
+        privacy_lookups: true,
+        ..net_settings()
+    };
+    sim.peers[me].dht.set_settings(private);
+    sim.run_for(Duration::from_secs(2));
+    let ih = Sha1Hash([8; 20]);
+    let now = sim.now();
+    sim.peers[announcer]
+        .dht
+        .announce(ih, 4321, AnnounceFlags::EMPTY, now);
+    sim.poke(announcer);
+    sim.run_for(Duration::from_secs(30));
+    sim.peers[me].dht.drain_events();
+
+    let now = sim.now();
+    let op = sim.peers[me].dht.get_peers(ih, now);
+    sim.poke(me);
+    sim.run_for(Duration::from_secs(60));
+    let events = sim.peers[me].dht.drain_events();
+    let found = results_of(&events, op).into_iter().any(
+        |e| matches!(e, Event::GetPeersReply { peers, .. } if peers.iter().any(|p| p.port() == 4321)),
+    );
+    assert!(found, "the operation got the announced peer");
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::GetPeersReply { .. })),
+        "no peers arrive outside the operation"
+    );
+    assert_eq!(ends_of(&events, op), 1);
+    assert_eq!(sim.peers[me].dht.operations_in_flight(), 0);
+}
+
 /// `Dht::bootstrap` is an operation that ends once the lookup finished.
 #[test]
 fn test_sim_dht_bootstrap_operation_completes() {

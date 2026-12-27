@@ -310,6 +310,7 @@ impl Node {
             table,
             rpc,
             traversals,
+            tracked,
             counters,
             id_secret,
             ..
@@ -332,6 +333,9 @@ impl Node {
         }
         let result = f(&mut ctx, traversals);
         let pings = ctx.take_pings();
+        for (_, tid) in tracked {
+            *tid = ctx.current_traversal(*tid);
+        }
         drop(ctx);
         for ep in pings {
             self.add_node(env, ep);
@@ -363,7 +367,8 @@ impl Node {
     ) {
         let tid = self.with_ctx(env, |ctx, traversals| {
             let t = make(ctx);
-            traversals.spawn(ctx, t)
+            let tid = traversals.spawn(ctx, t);
+            ctx.current_traversal(tid)
         });
         if let Some(tag) = tag {
             self.tracked.push((tag, tid));

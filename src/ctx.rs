@@ -25,6 +25,7 @@ use crate::events::Event;
 use crate::net::Protocol;
 use crate::node::counters::NodeCounters;
 use crate::node_id::{IdSecret, NodeId};
+use crate::observer::TraversalId;
 use crate::rng::Rng;
 use crate::rpc_manager::RpcManager;
 use crate::settings::DhtSettings;
@@ -97,6 +98,7 @@ pub struct NodeCtx<'a> {
     ip_filter: Option<IpFilter<'a>>,
     counters: Option<&'a mut NodeCounters>,
     followups: Vec<Box<dyn Traversal>>,
+    successions: Vec<(TraversalId, TraversalId)>,
     pings: Vec<SocketAddr>,
 }
 
@@ -131,6 +133,7 @@ impl<'a> NodeCtx<'a> {
             ip_filter: None,
             counters: None,
             followups: Vec::new(),
+            successions: Vec::new(),
             pings: Vec::new(),
         }
     }
@@ -181,7 +184,7 @@ impl<'a> NodeCtx<'a> {
     }
 
     /// Issues a fresh traversal id.
-    pub fn new_traversal_id(&mut self) -> crate::observer::TraversalId {
+    pub fn new_traversal_id(&mut self) -> TraversalId {
         self.rpc.next_traversal_id()
     }
 
@@ -190,6 +193,22 @@ impl<'a> NodeCtx<'a> {
     /// plain follow-up, a `get` spawning the `put`).
     pub fn spawn(&mut self, t: Box<dyn Traversal>) {
         self.followups.push(t);
+    }
+
+    /// Like [`NodeCtx::spawn`], for a traversal that carries on the work of
+    /// `from`: the owner's operation then ends with `t`, not with `from`.
+    pub(crate) fn spawn_successor(&mut self, from: TraversalId, t: Box<dyn Traversal>) {
+        self.successions.push((from, t.algo().id()));
+        self.spawn(t);
+    }
+
+    /// The traversal now doing the work `id` was started for: `id` itself
+    /// unless it handed over during this call.
+    pub(crate) fn current_traversal(&self, id: TraversalId) -> TraversalId {
+        // in the order they happened, so a chain is followed to its end
+        self.successions
+            .iter()
+            .fold(id, |cur, (from, to)| if *from == cur { *to } else { cur })
     }
 
     pub(crate) fn take_followups(&mut self) -> Vec<Box<dyn Traversal>> {

@@ -213,7 +213,7 @@ impl GetPeers {
         for (id, ep) in seeds {
             add_entry(&mut next, ctx, id, ep, ObserverFlags::INITIAL);
         }
-        ctx.spawn(Box::new(next));
+        ctx.spawn_successor(self.algo.id(), Box::new(next));
     }
 }
 

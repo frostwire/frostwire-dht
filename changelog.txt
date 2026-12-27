@@ -21,6 +21,9 @@ UNRELEASED
   - fix(tracker): upload_rate_limit holds for spaced bursts; the 3-second burst
     was refilled after 0.27 s at 8 kB/s and 0.04 s at 50 kB/s.
 
+  - fix(node): with privacy_lookups on, get_peers and announce end after the
+    second phase; they ended after the first, before any peer was found.
+
   - docs: the README example is compiled by the tests, and the README and
     ARCHITECTURE.md match the Result<_, OpError> API.
 
