@@ -288,6 +288,40 @@ fn pick_least_important<T>(
         .map(|(k, _)| *k)
 }
 
+/// [`SystemRng`] read a block at a time.
+///
+/// A `get_peers` reply draws one number per stored peer, up to `max_peers`,
+/// and one system call per draw costs more than the rest of the reply. Only
+/// for picking what to send: secrets must not linger in a buffer.
+struct BlockRng {
+    block: [u8; 1024],
+    /// Bytes of `block` already handed out.
+    used: usize,
+}
+
+impl BlockRng {
+    fn new() -> Self {
+        let block = [0; 1024];
+        let used = block.len(); // nothing drawn yet
+        Self { block, used }
+    }
+}
+
+impl Rng for BlockRng {
+    fn fill_bytes(&mut self, dest: &mut [u8]) {
+        if dest.len() > self.block.len() {
+            return SystemRng.fill_bytes(dest);
+        }
+        if dest.len() > self.block.len() - self.used {
+            SystemRng.fill_bytes(&mut self.block);
+            self.used = 0;
+        }
+        let end = self.used + dest.len();
+        dest.copy_from_slice(&self.block[self.used..end]);
+        self.used = end;
+    }
+}
+
 /// The in-RAM [`DhtStorage`] (libtorrent `dht_default_storage`).
 ///
 /// Peers live in a map of sorted vectors, items in two ordered maps keyed by
@@ -361,7 +395,11 @@ impl DefaultStorage {
     /// generator (libtorrent's `dht_default_storage_constructor`).
     #[must_use]
     pub fn with_system(settings: &DhtSettings) -> Self {
-        Self::new(settings, Box::new(SystemClock::new()), Box::new(SystemRng))
+        Self::new(
+            settings,
+            Box::new(SystemClock::new()),
+            Box::new(BlockRng::new()),
+        )
     }
 
     /// The salt a mutable item was first stored with, if the item exists.

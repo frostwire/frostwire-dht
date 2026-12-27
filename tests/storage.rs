@@ -1134,6 +1134,33 @@ fn test_get_peers_pick_is_uniform() {
     );
 }
 
+/// The same with the system random source, which is read in blocks: the
+/// draws stay independent across many blocks.
+#[test]
+fn test_get_peers_pick_is_uniform_with_system_rng() {
+    let settings = DhtSettings {
+        max_peers_reply: 1,
+        ..test_settings()
+    };
+    let mut s = DefaultStorage::with_system(&settings);
+    let n1 = n("01");
+    s.announce_peer(&n1, ep("1.1.1.1", 1), "", false);
+    s.announce_peer(&n1, ep("2.2.2.2", 1), "", false);
+    let picks: Vec<bool> = (0..3000)
+        .map(|_| {
+            let reply = peers_of(&s, &n1, v4_any());
+            values(&reply)[0].as_bytes().unwrap()[0] == 1
+        })
+        .collect();
+    let first = picks.iter().filter(|p| **p).count();
+    assert!(
+        (1300..1700).contains(&first),
+        "first peer picked {first} of 3000"
+    );
+    // a block handed out twice would repeat the picks exactly
+    assert_ne!(picks[..256], picks[256..512]);
+}
+
 /// Same for the BEP 51 sample (`dht_storage.cpp` line 629).
 #[test]
 fn test_infohashes_sample_pick_is_uniform() {
