@@ -1891,3 +1891,63 @@ fn test_find_node_matches_sorting_every_bucket() {
         assert_eq!(got, want, "target {target}, count {count}");
     }
 }
+
+/// Without `restrict_routing_ips` one endpoint can be cached under several
+/// IDs. A sign of life then concerns the first of them in table order, not
+/// the one with the same ID (libtorrent `find_node(udp::endpoint)`).
+#[test]
+fn test_node_seen_finds_the_first_entry_of_a_shared_endpoint() {
+    let settings = DhtSettings {
+        restrict_routing_ips: false,
+        ..plain_settings()
+    };
+    let mut t = v4_table(id_with(0x00, 0), 1, &settings);
+    // One live node per bucket, so that the table has two buckets.
+    assert!(t.node_seen(id_with(0x80, 1), ep4("1.1.1.1", 1), 10, now()));
+    assert!(t.node_seen(id_with(0x40, 1), ep4("2.2.2.2", 1), 10, now()));
+    assert_eq!(t.num_active_buckets(), 2);
+
+    let shared = ep4("3.3.3.3", 1);
+    let (far, near) = (id_with(0x90, 2), id_with(0x50, 2));
+    t.heard_about(far, shared, now());
+    t.heard_about(near, shared, now());
+    assert_eq!(t.replacement_nodes().count(), 2);
+
+    // `near` answers, but the endpoint is known as `far` first: another ID on
+    // a known endpoint evicts the old entry and is not added itself.
+    assert!(!t.node_seen(near, shared, 10, now()));
+    let left: Vec<_> = t.replacement_nodes().map(|n| (n.id, n.pinged())).collect();
+    assert_eq!(left, [(near, false)]);
+    t.check_invariants().unwrap();
+}
+
+/// When the new node's prefix slot is empty, the victim is the worst node of
+/// the crowded slots; between equals the lowest slot loses, wherever its
+/// nodes are in the bucket.
+#[test]
+fn test_replace_node_breaks_ties_towards_the_lowest_slot() {
+    // Bucket 0 is split, so bits 1 to 3 are the slot.
+    let node = |first: u8, low: u8, rtt: u16| {
+        NodeEntry::new(
+            id_with(first, low),
+            ep4(&format!("9.9.{low}.1"), 1),
+            rtt,
+            true,
+        )
+    };
+    let mut bucket = vec![
+        node(0xb0, 1, 50), // slot 3
+        node(0xb0, 2, 50), // slot 3
+        node(0x90, 3, 50), // slot 1
+        node(0x90, 4, 50), // slot 1
+        node(0xf0, 5, 90), // slot 7, the worst but alone in its slot
+    ];
+    let mut ips = IpSet::default();
+    bucket.iter().for_each(|n| ips.insert(n.addr()));
+    let new = node(0xc0, 6, 80); // slot 4, empty
+    assert_eq!(
+        replace_node_impl(&new, &mut bucket, &mut ips, 0, 8, false),
+        AddNodeStatus::NodeAdded
+    );
+    assert_eq!(bucket[2], new);
+}

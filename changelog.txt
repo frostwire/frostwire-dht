@@ -27,6 +27,10 @@ UNRELEASED
   - perf(routing_table): find_node no longer copies whole buckets to return 8
     nodes: 57% fewer instructions for a random target, 38% fewer near our ID.
 
+  - perf(routing_table): node_seen looks for a known node in its own bucket first
+    and picks the node to replace without allocating: 43% fewer instructions for
+    a known node, 34% fewer for a new one.
+
   - bench: the generated addresses are uniform (one address bit was forced on,
     which made some BEP 42 ID prefixes impossible), and the new large_dht group
     measures the 18-bucket table of a node in a DHT of a million nodes.

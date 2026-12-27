@@ -62,6 +62,7 @@
 //! * The `dht_logger` messages are not ported; the decisions they report are
 //!   visible through the return values and [`RoutingTable::write_state`].
 
+use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::net::{IpAddr, SocketAddr};
@@ -134,6 +135,11 @@ impl IpSet {
     #[must_use]
     pub fn exists(&self, addr: IpAddr) -> bool {
         self.counts.contains_key(&addr)
+    }
+
+    /// How many occurrences of `addr` are present.
+    fn count(&self, addr: IpAddr) -> u32 {
+        self.counts.get(&addr).copied().unwrap_or(0)
     }
 
     /// Removes one occurrence of `addr` (libtorrent `erase`). Returns whether
@@ -486,29 +492,36 @@ fn pick_victim_by_prefix(
 ) -> Option<usize> {
     let slot = |n: &NodeEntry| classify_prefix(bucket_index, last_bucket, bucket_size_limit, &n.id);
     let to_add = slot(e);
-    let slots: Vec<u8> = b.iter().map(slot).collect();
     // "worst" is the maximum under `is_better_than`, as in libtorrent.
-    let worst_of = |candidates: &[usize]| {
-        first_max_index(candidates.len(), |l, r| {
-            b[candidates[l]].is_better_than(&b[candidates[r]])
-        })
-        .map(|i| candidates[i])
-    };
-
-    if slots.contains(&to_add) {
-        let same: Vec<usize> = (0..b.len()).filter(|&i| slots[i] == to_add).collect();
+    let mut worst_in_slot: Option<usize> = None;
+    let mut counts = [0u16; 256];
+    for (i, n) in b.iter().enumerate() {
+        let s = slot(n);
+        counts[usize::from(s)] += 1;
+        if s == to_add && worst_in_slot.is_none_or(|w| b[w].is_better_than(n)) {
+            worst_in_slot = Some(i);
+        }
+    }
+    if let Some(worst) = worst_in_slot {
         // Replace only if `e` beats the worst node in its slot.
-        return worst_of(&same).filter(|&j| e.is_better_than(&b[j]));
+        return e.is_better_than(&b[worst]).then_some(worst);
     }
     // No node in `e`'s slot: it is wanted. Take the worst among the nodes of
-    // crowded slots, visiting slots in ascending order.
-    let mut counts = [0u16; 256];
-    slots.iter().for_each(|&s| counts[usize::from(s)] += 1);
-    let mut crowded: Vec<usize> = (0..b.len())
-        .filter(|&i| counts[usize::from(slots[i])] > 1)
-        .collect();
-    crowded.sort_by_key(|&i| slots[i]);
-    worst_of(&crowded)
+    // crowded slots; between equals, the one in the lowest slot, then the
+    // first in the bucket.
+    let mut worst: Option<(usize, u8)> = None;
+    for (i, n) in b.iter().enumerate() {
+        let s = slot(n);
+        let is_worse = |(w, worst_slot): (usize, u8)| match b[w].quality_cmp(n) {
+            Ordering::Less => true,
+            Ordering::Equal => s < worst_slot,
+            Ordering::Greater => false,
+        };
+        if counts[usize::from(s)] > 1 && worst.is_none_or(is_worse) {
+            worst = Some((i, s));
+        }
+    }
+    worst.map(|(i, _)| i)
 }
 
 /// Whether to accept a node ID given the address it came from: with
@@ -906,18 +919,38 @@ impl RoutingTable {
     /// Locates the node with exactly this endpoint, replacements of a bucket
     /// before its live nodes (libtorrent `find_node(udp::endpoint)`).
     fn locate(&self, ep: &SocketAddr) -> Option<Location> {
-        self.buckets.iter().enumerate().find_map(|(bucket, b)| {
-            let find = |v: &[NodeEntry], replacement| {
-                v.iter()
-                    .position(|n| same_endpoint(&n.endpoint, ep))
-                    .map(|index| Location {
-                        bucket,
-                        replacement,
-                        index,
-                    })
-            };
-            find(&b.replacements, true).or_else(|| find(&b.live_nodes, false))
-        })
+        (0..self.buckets.len()).find_map(|bucket| self.locate_in(bucket, ep))
+    }
+
+    /// [`RoutingTable::locate`] within one bucket.
+    fn locate_in(&self, bucket: usize, ep: &SocketAddr) -> Option<Location> {
+        let b = &self.buckets[bucket];
+        let find = |v: &[NodeEntry], replacement| {
+            v.iter()
+                .position(|n| same_endpoint(&n.endpoint, ep))
+                .map(|index| Location {
+                    bucket,
+                    replacement,
+                    index,
+                })
+        };
+        find(&b.replacements, true).or_else(|| find(&b.live_nodes, false))
+    }
+
+    /// [`RoutingTable::locate`] for a node expected to have the ID `id`: looks
+    /// in that ID's bucket first, instead of scanning the whole table.
+    ///
+    /// The shortcut is only taken when a single entry has this IP address.
+    /// Without `restrict_routing_ips` one endpoint can be stored under several
+    /// IDs, and then the first in table order is the one to find.
+    fn locate_expecting(&self, id: &NodeId, ep: &SocketAddr) -> Option<Location> {
+        if self.ips.count(ep.ip()) == 1 {
+            let bucket = self.bucket_index_for(id);
+            if let Some(loc) = self.locate_in(bucket, ep) {
+                return Some(loc);
+            }
+        }
+        self.locate(ep)
     }
 
     fn entry(&self, loc: Location) -> &NodeEntry {
@@ -1261,7 +1294,7 @@ impl RoutingTable {
         let restrict = self.settings.restrict_routing_ips;
         // There may be a node with the same IP but another port: `ips` only
         // holds addresses, this lookup is for the full endpoint.
-        let Some(loc) = self.locate(&e.endpoint) else {
+        let Some(loc) = self.locate_expecting(&e.id, &e.endpoint) else {
             return restrict.then_some(FailedToAdd);
         };
         let existing_id = self.entry(loc).id;
