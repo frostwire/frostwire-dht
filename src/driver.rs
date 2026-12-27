@@ -556,11 +556,13 @@ async fn flush(
         let Some((_, sock)) = sockets.iter().find(|(id, _)| *id == d.socket) else {
             continue;
         };
-        if sock.send_to(&d.payload, d.to).await.is_err() {
-            // Whatever the reason (no route, no permission), the datagram did
-            // not leave and no answer will come: fail its request now, as
-            // libtorrent does when `send_packet` returns false.
-            dht.socket_error(SocketErrorKind::ConnectionRefused, d.to, clock.now());
+        if let Err(e) = sock.send_to(&d.payload, d.to).await {
+            match io_kind(&e) {
+                // no route, no permission, no buffers: the datagram did not
+                // leave, no answer will come, and the node is not to blame
+                SocketErrorKind::Other => dht.send_failed(d.to, clock.now()),
+                kind => dht.socket_error(kind, d.to, clock.now()),
+            }
         }
     }
     deliver_events(dht, pending, events);

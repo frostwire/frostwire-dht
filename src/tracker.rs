@@ -885,6 +885,18 @@ impl Dht {
         }
     }
 
+    /// Reports that a datagram from [`Dht::poll_transmit`] could not be sent
+    /// to `ep` for a local reason: no route, no permission, no buffers. Its
+    /// first outstanding request fails at once, as when libtorrent's
+    /// `send_packet` returns false. Unlike [`Dht::socket_error`] this is not
+    /// held against the remote node, so an outage of our own network does not
+    /// empty the routing table.
+    pub fn send_failed(&mut self, ep: SocketAddr, now: Time) {
+        for idx in 0..self.nodes.len() {
+            self.with_node(idx, now, |node, env| node.send_failed(env, ep));
+        }
+    }
+
     // ------------------------------------------------------------------
     // operations
     // ------------------------------------------------------------------

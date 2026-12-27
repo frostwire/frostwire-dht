@@ -91,6 +91,10 @@ impl ObserverFlags {
     /// The request is finished or cancelled; it must no longer call back
     /// into its traversal (`flag_done`).
     pub const DONE: Self = Self(1 << 6);
+    /// The request never left this machine, which says nothing about the
+    /// node: the routing table is not told (no libtorrent flag; there
+    /// `invoke` returns false).
+    pub(crate) const UNSENT: Self = Self(1 << 7);
 
     /// `true` if every bit of `other` is set in `self`.
     #[must_use]

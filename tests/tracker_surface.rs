@@ -12,7 +12,7 @@ use frostwire_dht::bencode::{decode, Entry};
 use frostwire_dht::ed25519::{create_keypair, create_seed};
 use frostwire_dht::events::{Event, OpId};
 use frostwire_dht::item::{item_target_id, Item};
-use frostwire_dht::rng::TestRng;
+use frostwire_dht::rng::{Rng, TestRng};
 use frostwire_dht::settings::DhtSettings;
 use frostwire_dht::testing::{addr4, ep};
 use frostwire_dht::time::Time;
@@ -696,4 +696,53 @@ fn test_lookup_ends_when_a_reply_evicts_its_own_sender() {
     assert!(b_answered, "the scenario needs B's reply");
     assert!(done(&events, op), "the get never ended");
     assert_eq!(dht.operations_in_flight(), 0);
+}
+
+/// While our own network is down nothing can be sent. Lookups and pings end at
+/// once, and no node of the routing table pays for it. A node that refuses is
+/// still counted as failed.
+#[test]
+fn test_send_failures_do_not_count_against_the_nodes() {
+    let (mut dht, socket) = dht();
+    let mut rng = TestRng::new(3);
+    let mut at = now();
+    for i in 0..100u8 {
+        let from = ep(&format!("8.{i}.1.1"), 6881);
+        let table = dht.node_mut(socket).unwrap().table_mut();
+        table.node_seen(rng.random_hash(), from, 50, at);
+    }
+    let table = |dht: &mut Dht| {
+        let table = dht.node_mut(socket).unwrap().table_mut();
+        let failures: u32 = table.live_nodes().map(|n| n.fail_count()).sum();
+        (table.size(), failures)
+    };
+    dht.start(at);
+    let before = table(&mut dht);
+    assert_eq!(before.1, 0);
+
+    let (mut unsent, mut pings, mut ops, mut events) = (0, 0, Vec::new(), Vec::new());
+    for second in 0..60 {
+        // the first half only refreshes the table with single pings
+        if second >= 30 {
+            ops.push(dht.get_peers(rng.random_hash(), at));
+        }
+        while let Some(d) = dht.poll_transmit() {
+            unsent += 1;
+            pings += u32::from(second < 30);
+            dht.send_failed(d.to, at);
+        }
+        events.extend(dht.drain_events());
+        at = at + Duration::from_secs(1);
+        dht.poll(at);
+    }
+    assert!(pings > 0 && unsent > pings, "{pings} of {unsent}");
+    assert!(ops.iter().all(|op| done(&events, *op)));
+    assert_eq!(table(&mut dht), before);
+
+    let op = dht.get_peers(rng.random_hash(), at);
+    while let Some(d) = dht.poll_transmit() {
+        dht.socket_error(SocketErrorKind::ConnectionRefused, d.to, at);
+    }
+    assert!(done(&dht.drain_events(), op));
+    assert_ne!(table(&mut dht), before);
 }

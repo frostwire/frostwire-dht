@@ -550,8 +550,9 @@ pub fn failed<T: Traversal + ?Sized>(
         (o.id, o.target, o.flags)
     };
     // Only the final timeout counts as a routing-table failure; the short
-    // timeout just opens up a slot. Never report IDs we generated ourselves.
-    if !short && !f.contains(ObserverFlags::NO_ID) {
+    // timeout just opens up a slot. Never report IDs we generated ourselves,
+    // nor nodes the request was never sent to.
+    if !short && !f.intersects(ObserverFlags::NO_ID | ObserverFlags::UNSENT) {
         ctx.table.node_failed(id, ep);
     }
     if t.algo().results.is_empty() {
