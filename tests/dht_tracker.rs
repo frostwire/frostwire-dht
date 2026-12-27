@@ -56,8 +56,31 @@ fn test_quota_zero_limit_never_allows() {
     assert_eq!(q.remaining(), 0);
 }
 
-/// A huge limit and a huge gap must not overflow (libtorrent guards the
-/// 32-bit product with the `max / limit` microsecond test).
+/// Bursts spaced so that libtorrent's overflow guard (`max / limit`
+/// microseconds) refills the whole bucket must still average the limit.
+#[test]
+fn test_quota_spaced_bursts_stay_within_the_limit() {
+    const PACKET: usize = 100;
+    for (limit, gap_ms) in [(8_000, 270), (50_000, 45), (1_000_000, 5)] {
+        let mut q = SendQuota::new(limit, t(0));
+        let mut sent = 0i64;
+        let mut at = 0;
+        while at < 60_000 {
+            at += gap_ms;
+            while q.has_quota(t(at), limit) {
+                q.charge(PACKET);
+                sent += PACKET as i64;
+            }
+        }
+        // a minute at the limit, the 3 s burst and the last packet's overdraft
+        let allowed = i64::from(limit) * 64 + PACKET as i64;
+        assert!(sent <= allowed, "limit {limit}: sent {sent} of {allowed}");
+        assert!(sent >= i64::from(limit) * 59, "limit {limit}: sent {sent}");
+    }
+}
+
+/// A huge limit, debt and gap must not overflow. Debt is forgiven only after
+/// the whole burst window.
 #[test]
 fn test_quota_huge_limit_does_not_overflow() {
     let mut q = SendQuota::new(i32::MAX, t(0));
@@ -65,7 +88,8 @@ fn test_quota_huge_limit_does_not_overflow() {
     assert!(q.remaining() <= i64::from(i32::MAX));
     q.charge(usize::MAX);
     assert!(q.remaining() < 0);
-    assert!(q.has_quota(t(100), i32::MAX));
+    assert!(!q.has_quota(t(100), i32::MAX));
+    assert!(q.has_quota(t(3_100), i32::MAX));
 }
 
 /// Only plausibly shaped datagrams are handed to the parser.

@@ -95,18 +95,17 @@ impl SendQuota {
         }
         let max_accrue = (BURST_SECONDS * limit).min(i64::from(i32::MAX));
 
-        // A long gap refills the bucket without computing the product,
-        // which also keeps `limit * micros` from overflowing in libtorrent's
-        // 32-bit arithmetic.
-        if delta >= Duration::from_secs(BURST_SECONDS.unsigned_abs())
-            || delta.as_micros()
-                >= u128::from(i32::MAX.unsigned_abs()) / u128::from(limit.unsigned_abs())
-        {
+        // A gap of the whole burst window refills the bucket. Below it
+        // `limit * micros` is under i32::MAX * 3_000_000, which fits an i64.
+        // libtorrent also refills after `i32::MAX / limit` microseconds, to
+        // spare its 32-bit product: 0.27 s at 8 kB/s, so well-timed bursts
+        // exceed the limit many times over.
+        if delta >= Duration::from_secs(BURST_SECONDS.unsigned_abs()) {
             self.quota = max_accrue;
             return true;
         }
         let add = limit * i64::try_from(delta.as_micros()).unwrap_or(i64::MAX) / 1_000_000;
-        if max_accrue - self.quota < add {
+        if max_accrue.saturating_sub(self.quota) < add {
             self.quota = max_accrue;
             return true;
         }
