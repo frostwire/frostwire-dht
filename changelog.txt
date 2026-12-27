@@ -36,6 +36,14 @@ UNRELEASED
   - ci: the benchmark check times the baseline commit on the same machine
     instead of comparing with times from another runner.
 
+  - perf(storage): a get_peers reply reads the OS random source once per 256
+    stored peers instead of once per peer (41 to 7 us with 500 peers), and a
+    scrape no longer hashes every stored address (16 to 3.6 us).
+
+  - perf: messages are encoded without copying them first and with fewer
+    allocations, and BEP 42 IDs are checked without generating one: about 20%
+    less time per query and 25% less per lookup.
+
   - perf(routing_table): find_node no longer copies whole buckets to return 8
     nodes: 57% fewer instructions for a random target, 38% fewer near our ID.
 
