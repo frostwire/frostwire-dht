@@ -17,6 +17,7 @@ pub mod dos_blocker;
 pub mod driver;
 pub mod ed25519;
 pub mod events;
+pub mod ip_voter;
 pub mod item;
 pub mod kernels;
 pub mod msg;

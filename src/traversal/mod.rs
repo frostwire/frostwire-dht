@@ -267,7 +267,19 @@ impl Traversals {
         from: SocketAddr,
         msg: &Node<'_>,
     ) -> Option<NodeId> {
+        self.incoming_matched(ctx, from, msg).1
+    }
+
+    /// [`Traversals::incoming`], and whether `msg` was a valid response to
+    /// one of our requests.
+    pub(crate) fn incoming_matched(
+        &mut self,
+        ctx: &mut NodeCtx<'_>,
+        from: SocketAddr,
+        msg: &Node<'_>,
+    ) -> (bool, Option<NodeId>) {
         let mut touched = Vec::new();
+        let mut matched = false;
         let refresh = match ctx.rpc_incoming(from, msg) {
             Incoming::Ignored => None,
             Incoming::Failed(obs) => {
@@ -276,6 +288,7 @@ impl Traversals {
                 None
             }
             Incoming::Reply { observer, id, rtt } => {
+                matched = true;
                 touched.extend(self.dispatch_reply(ctx, observer, from, msg));
                 ctx.rpc.observers.release(observer);
                 let now = ctx.now;
@@ -283,7 +296,7 @@ impl Traversals {
             }
         };
         self.settle(ctx, touched);
-        refresh
+        (matched, refresh)
     }
 
     /// Times out requests (libtorrent `rpc_manager::tick`); returns when to

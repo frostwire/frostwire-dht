@@ -592,6 +592,22 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 | 8 | `src/kademlia/traversal_algorithm.cpp` `add_entry` (later aligned upstream in `83ac8fdf4`) | a node listing *us* in `nodes` previously made the lookup add and query our own ID: the request went to our own address, counted against the DoS blocker, and each such request that is dropped costs a 15 s timeout (found by the `dht_ops` fuzz target: 347 queued puts needed 600 clock steps) | **aligned with `83ac8fdf4`**: `add_entry` ignores our own node ID | `test_sim_dht_lookups_never_query_ourselves`, `test_sim_dht_queued_puts_of_one_slot_all_complete_in_order`, fuzz corpus `regress-queued-puts-of-one-slot` |
 | 9 | `src/kademlia/dht_tracker.cpp` `has_quota` | the 3-second burst is refilled in full after 3 s, or after `INT_MAX / limit` microseconds (an overflow guard): 0.27 s at 8 kB/s, so bursts spaced that far apart exceed the limit many times over | **fixed**: only the 3 s gap refills it; the product is computed in 64 bits | `dht_tracker::test_quota_spaced_bursts_stay_within_the_limit` |
 
+### Voting on the external address
+
+libtorrent's session votes on the address remote nodes report (`src/ip_voter.cpp`) and calls
+`dht_tracker::update_node_id`. Here `src/ip_voter.rs` does it, for the tokio driver and for any other
+owner of a `Dht`. It is not a port. The differences, all deliberate:
+
+| libtorrent | here |
+|---|---|
+| the first address anyone reports is adopted at once | 3 networks and two thirds of the votes; to replace one, 5 networks, two thirds and 10 minutes since the last change |
+| every message with an `ip` key votes, queries and unmatched responses included, so the voter's address can be forged | only a valid response to our own request, on the socket of the node that asked, votes (`Event::ExternalAddressVote`); `Event::ExternalAddress` still reports every message |
+| a voter is an IP address, and may name any number of new addresses (`m_external_address_voters` is read but never filled) | a voter is a /24 (IPv4) or /64 (IPv6) with one vote per round |
+| rounds of 5 minutes or 50 votes, over a random selection of up to 40 addresses | rounds of 10 minutes or 64 votes, nothing random |
+| trackers, peers and routers vote too | the DHT alone |
+
+Tests: `tests/ip_voter.rs`, `driver::test_driver_derives_its_id_from_the_reported_address` (Linux).
+
 ### The DoS blocker and responses
 
 libtorrent runs the DoS blocker on **every** incoming datagram in `dht_tracker::incoming_packet` (`m_blocker.incoming(ep.address(), ...)`, before the bencode parse), responses to our own requests included; this port does the same. So a peer, or several test nodes sharing one IP, that sends more than `block_ratelimit * 10` packets in the blocker's window is banned for `block_timeout` and its answers are dropped, each costing the request a 15 s timeout. Findings from the `dht_ops` investigation: the unrealistic traffic was (1) lookups querying their own node (fixed, divergence #8) and (2) the driver tests running three nodes on 127.0.0.1, which the per-IP blocker sees as one chatty peer; those tests now raise `block_ratelimit` like libtorrent's own `dht_rate_limit` simulation does. The blocker itself is unchanged.

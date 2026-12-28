@@ -239,7 +239,7 @@ async fn test_driver_put_queue_overflow_is_an_error() {
 // Compile the same loop with a controllable clock. Tokio's timer still runs
 // in real time, so advancing DHT time alone cannot wake the sleeping driver.
 use frostwire_dht::{
-    announce_flags, bencode, dht_state, events, item, node_id, settings, tracker, types,
+    announce_flags, bencode, dht_state, events, ip_voter, item, node_id, settings, tracker, types,
 };
 #[path = "../src/driver.rs"]
 pub mod timed_driver;
@@ -358,4 +358,53 @@ async fn test_driver_send_error_fails_the_request_at_once() {
         .await
         .expect("the bootstrap ends without waiting for the timeout")
         .expect("bootstrap accepted");
+}
+
+/// A driver bound to the wildcard address learns its external address from
+/// the nodes that answer it and takes a node ID that is valid for it. Linux
+/// only: the voters must be in different networks, and other systems have
+/// just 127.0.0.1.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn test_driver_derives_its_id_from_the_reported_address() {
+    use frostwire_dht::bencode::decode;
+    use frostwire_dht::events::Event;
+    use frostwire_dht::node_id::verify_id;
+
+    let us = "8.8.4.4".parse().unwrap();
+    let mut nodes = Vec::new();
+    for net in 1..=3u8 {
+        let sock = tokio::net::UdpSocket::bind((std::net::Ipv4Addr::new(127, 0, net, 1), 0));
+        let sock = sock.await.unwrap();
+        nodes.push(sock.local_addr().unwrap());
+        tokio::spawn(async move {
+            let mut buf = [0; 1500];
+            while let Ok((n, from)) = sock.recv_from(&mut buf).await {
+                let request = decode(&buf[..n]).unwrap();
+                let mut r = Entry::dict();
+                r.set("id", [net; 20]);
+                let mut reply = Entry::dict();
+                reply
+                    .set("y", "r")
+                    .set("t", request.dict_find_string_value(b"t", b"").to_vec())
+                    .set("ip", vec![8, 8, 4, 4, 0, 80])
+                    .set("r", r);
+                sock.send_to(&reply.encode(), from).await.unwrap();
+            }
+        });
+    }
+    let n = DhtHandle::bind(&["0.0.0.0:0".parse().unwrap()], settings())
+        .await
+        .unwrap();
+    let mut events = n.events();
+    let id = |s: &frostwire_dht::dht_state::DhtState| s.nids[0].1;
+    assert!(!verify_id(&id(&n.save_state().await.unwrap()), us));
+    tokio::time::timeout(Duration::from_secs(20), n.bootstrap_endpoints(nodes))
+        .await
+        .expect("bootstrap finishes")
+        .expect("bootstrap accepted");
+    assert!(verify_id(&id(&n.save_state().await.unwrap()), us));
+    while let Ok(ev) = events.try_recv() {
+        assert!(!matches!(ev, Event::ExternalAddressVote { .. }));
+    }
 }

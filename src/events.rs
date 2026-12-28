@@ -112,10 +112,24 @@ pub enum Event {
     },
     /// A remote node told us our external address (the `ip` key of a
     /// message that arrived on the node's own socket; libtorrent
-    /// `dht_observer::set_external_address`). Vote on it, then call
-    /// `Dht::set_external_address` once confident.
+    /// `dht_observer::set_external_address`). Anyone can send such a message
+    /// from a forged address; [`Event::ExternalAddressVote`] is the one to
+    /// act on.
     ExternalAddress {
         /// The address the remote claims to see us at.
+        addr: std::net::IpAddr,
+        /// The remote node's address.
+        source: std::net::IpAddr,
+    },
+    /// The same claim in a valid response to one of our requests, which
+    /// arrived on the socket of the node that asked. Give it to an
+    /// [`ExternalAddressVoters`](crate::ip_voter::ExternalAddressVoters),
+    /// or decide yourself and call `Dht::set_external_address`. The tokio
+    /// driver does the former and does not pass this event on.
+    ExternalAddressVote {
+        /// The socket the response arrived on.
+        socket: crate::tracker::SocketId,
+        /// The address the remote sees us at.
         addr: std::net::IpAddr,
         /// The remote node's address.
         source: std::net::IpAddr,

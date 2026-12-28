@@ -11,6 +11,10 @@
 //! The task ends when the last handle is dropped or [`DhtHandle::shutdown`]
 //! is called.
 //!
+//! The task also learns each socket's external address from the nodes that
+//! answer it and derives the node ID from it (BEP 42, [`crate::ip_voter`]):
+//! nodes that enforce BEP 42 ignore one with another ID.
+//!
 //! # Examples
 //!
 //! ```no_run
@@ -40,6 +44,7 @@ use crate::announce_flags::AnnounceFlags;
 use crate::bencode::Entry;
 use crate::dht_state::DhtState;
 use crate::events::{Event, OpId};
+use crate::ip_voter::ExternalAddressVoters;
 use crate::item::Item;
 use crate::node_id::NodeId;
 use crate::settings::DhtSettings;
@@ -378,7 +383,8 @@ impl DhtHandle {
     }
 }
 
-/// Requests waiting for an event, keyed by what identifies their answer.
+/// What the task does with events: requests waiting for one, keyed by what
+/// identifies their answer, and the votes on our external addresses.
 #[derive(Default)]
 struct Pending {
     peers: HashMap<OpId, mpsc::UnboundedSender<Vec<SocketAddr>>>,
@@ -389,6 +395,7 @@ struct Pending {
     mutable: HashMap<OpId, Reply<Option<Item>>>,
     puts: HashMap<OpId, PutWaiter>,
     bootstrap: HashMap<OpId, Reply<()>>,
+    voters: ExternalAddressVoters,
 }
 
 enum PutWaiter {
@@ -565,12 +572,20 @@ async fn flush(
             }
         }
     }
-    deliver_events(dht, pending, events);
+    deliver_events(dht, pending, events, clock.now());
 }
 
 /// Deliver terminal events even when shutdown precludes further socket I/O.
-fn deliver_events(dht: &mut Dht, pending: &mut Pending, events: &broadcast::Sender<Event>) {
+fn deliver_events(
+    dht: &mut Dht,
+    pending: &mut Pending,
+    events: &broadcast::Sender<Event>,
+    now: Time,
+) {
     for ev in dht.drain_events() {
+        if pending.voters.handle(dht, &ev, now) {
+            continue;
+        }
         pending.resolve(&ev);
         // no subscribers is fine
         let _ = events.send(ev);
@@ -658,7 +673,7 @@ async fn run(
         flush(&mut dht, &sockets, &mut pending, &events, &clock).await;
     }
     dht.shutdown(clock.now());
-    deliver_events(&mut dht, &mut pending, &events);
+    deliver_events(&mut dht, &mut pending, &events, clock.now());
     readers.iter().for_each(tokio::task::JoinHandle::abort);
 }
 

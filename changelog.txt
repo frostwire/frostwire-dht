@@ -1,5 +1,10 @@
 UNRELEASED
 
+  - fix(driver): a node bound to a wildcard address learns its external address
+    and takes a node ID that is valid for it (BEP 42); it kept a random ID,
+    which nodes that enforce BEP 42 ignore. Other owners of a Dht can use the
+    new ip_voter module, fed by the new Event::ExternalAddressVote.
+
   - fix(tracker): a mutable put whose data callback leaves an item of another
     target now completes; it hung and blocked later puts of the same slot.
 

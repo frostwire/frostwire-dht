@@ -408,27 +408,39 @@ impl Node {
     /// upload quota left. A message without a one-byte `y` is dropped
     /// silently so the node cannot be used as an amplifier.
     pub fn incoming(&mut self, env: &mut NodeEnv<'_>, m: &Msg<'_, '_>, own_socket: bool) {
+        self.incoming_matched(env, m, own_socket);
+    }
+
+    /// [`Node::incoming`]; returns whether the datagram was a valid response
+    /// to one of our requests.
+    pub(crate) fn incoming_matched(
+        &mut self,
+        env: &mut NodeEnv<'_>,
+        m: &Msg<'_, '_>,
+        own_socket: bool,
+    ) -> bool {
         let Some(y) = m
             .message
             .dict_find_string(b"y")
             .filter(|n| n.string_length() == 1)
         else {
-            return;
+            return false;
         };
         if own_socket {
             report_external_address(env, m);
         }
         match y.string_value()[0] {
-            b'r' | b'e' => self.incoming_reply(env, m),
+            b'r' | b'e' => return self.incoming_reply(env, m),
             b'q' if !self.settings.read_only && own_socket => self.incoming_query(env, m),
             _ => {}
         }
+        false
     }
 
-    fn incoming_reply(&mut self, env: &mut NodeEnv<'_>, m: &Msg<'_, '_>) {
+    fn incoming_reply(&mut self, env: &mut NodeEnv<'_>, m: &Msg<'_, '_>) -> bool {
         self.with_ctx(env, |ctx, traversals| {
-            traversals.incoming(ctx, m.addr, m.message);
-        });
+            traversals.incoming_matched(ctx, m.addr, m.message).0
+        })
     }
 
     fn incoming_query(&mut self, env: &mut NodeEnv<'_>, m: &Msg<'_, '_>) {
@@ -715,26 +727,26 @@ impl Node {
     }
 }
 
-/// Surfaces the external address a remote node claims to see us at (the
-/// `ip` key of every DHT message) as an [`Event::ExternalAddress`], so the
-/// owner can vote on it and eventually rebuild the node ID. Only datagrams
-/// that arrived on this node's own socket count.
+/// Surfaces the external address a remote node claims to see us at as an
+/// [`Event::ExternalAddress`]. Only datagrams that arrived on this node's own
+/// socket count.
 fn report_external_address(env: &mut NodeEnv<'_>, m: &Msg<'_, '_>) {
-    let Some(ip) = m.message.dict_find_string(b"ip") else {
-        return;
-    };
-    let bytes = ip.string_value();
-    let addr = if bytes.len() >= 16 {
+    if let Some(addr) = claimed_external_address(m) {
+        env.events.push(Event::ExternalAddress {
+            addr,
+            source: m.addr.ip(),
+        });
+    }
+}
+
+/// The address the sender of `m` sees us at: the `ip` key of a DHT message.
+pub(crate) fn claimed_external_address(m: &Msg<'_, '_>) -> Option<IpAddr> {
+    let bytes = m.message.dict_find_string(b"ip")?.string_value();
+    if bytes.len() >= 16 {
         <[u8; 16]>::try_from(&bytes[..16]).ok().map(IpAddr::from)
     } else if bytes.len() >= 4 {
         <[u8; 4]>::try_from(&bytes[..4]).ok().map(IpAddr::from)
     } else {
         None
-    };
-    if let Some(addr) = addr {
-        env.events.push(Event::ExternalAddress {
-            addr,
-            source: m.addr.ip(),
-        });
     }
 }

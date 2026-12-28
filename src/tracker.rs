@@ -51,7 +51,7 @@ use crate::msg::Msg;
 use crate::net::Protocol;
 use crate::node::counters::NodeCounters;
 use crate::node::query::{ForeignTables, RequestHook};
-use crate::node::{DhtStatus, Node, NodeEnv};
+use crate::node::{claimed_external_address, DhtStatus, Node, NodeEnv};
 use crate::node_entry::NodeEntry;
 use crate::node_id::NodeId;
 use crate::rng::{Rng, SystemRng};
@@ -600,7 +600,7 @@ impl Dht {
 
     /// Re-derives the node ID of `socket`'s node from a newly learned
     /// external address (libtorrent `update_node_id`); the usual trigger
-    /// is [`Event::ExternalAddress`] after the embedder's vote.
+    /// is a vote, see [`ExternalAddressVoters`](crate::ip_voter::ExternalAddressVoters).
     pub fn set_external_address(&mut self, socket: SocketId, external: IpAddr, now: Time) {
         let Some(idx) = self.nodes.iter().position(|s| s.socket == socket) else {
             return;
@@ -864,7 +864,16 @@ impl Dht {
         };
         for idx in 0..self.nodes.len() {
             let own = self.nodes[idx].socket == socket;
-            self.with_node(idx, now, |node, env| node.incoming(env, &m, own));
+            let matched = self.with_node(idx, now, |node, env| node.incoming_matched(env, &m, own));
+            if let Some(addr) =
+                claimed_external_address(&m).filter(|_| own && matched == Some(true))
+            {
+                self.events.push_back(Event::ExternalAddressVote {
+                    socket,
+                    addr,
+                    source: from.ip(),
+                });
+            }
         }
         true
     }
