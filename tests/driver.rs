@@ -408,3 +408,56 @@ async fn test_driver_derives_its_id_from_the_reported_address() {
         assert!(!matches!(ev, Event::ExternalAddressVote { .. }));
     }
 }
+
+/// Whether this host has IPv6 at all.
+fn has_ipv6() -> bool {
+    std::net::UdpSocket::bind("[::1]:0").is_ok()
+}
+
+/// The IPv4 and the IPv6 wildcard can share a port, whichever comes first.
+#[tokio::test]
+async fn test_driver_wildcards_of_both_families_share_a_port() {
+    if !has_ipv6() {
+        return;
+    }
+    for hosts in [["0.0.0.0", "[::]"], ["[::]", "0.0.0.0"]] {
+        // another program may hold the second address: try some ports
+        let mut bound = Err(std::io::ErrorKind::AddrInUse.into());
+        for _ in 0..10 {
+            let free = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+            let port = free.local_addr().unwrap().port();
+            drop(free);
+            let addrs = hosts.map(|h| format!("{h}:{port}").parse().unwrap());
+            bound = DhtHandle::bind(&addrs, settings()).await;
+            if bound.is_ok() {
+                break;
+            }
+        }
+        let n = bound.unwrap_or_else(|e| panic!("{hosts:?}: {e}"));
+        assert_eq!(n.local_addrs().len(), 2);
+    }
+}
+
+/// A node on the IPv6 wildcard answers IPv6 and never hears IPv4.
+#[tokio::test]
+async fn test_driver_ipv6_socket_is_ipv6_only() {
+    const PING: &[u8] = b"d1:ad2:id20:aaaaaaaaaaaaaaaaaaaae1:q4:ping1:t2:aa1:y1:qe";
+    if !has_ipv6() {
+        return;
+    }
+    let n = DhtHandle::bind(&["[::]:0".parse().unwrap()], settings())
+        .await
+        .unwrap();
+    let port = n.local_addrs()[0].port();
+    let answered = |from: &'static str, to: &'static str, wait: Duration| async move {
+        let probe = tokio::net::UdpSocket::bind(from).await.unwrap();
+        // refused at once on some systems, which is as good as silence
+        let _ = probe.send_to(PING, format!("{to}:{port}")).await;
+        let mut buf = [0; 1500];
+        let reply = tokio::time::timeout(wait, probe.recv_from(&mut buf)).await;
+        matches!(reply, Ok(Ok(_)))
+    };
+    assert!(answered("[::1]:0", "[::1]", Duration::from_secs(10)).await);
+    assert!(!answered("127.0.0.1:0", "127.0.0.1", Duration::from_secs(1)).await);
+    assert!(answered("[::1]:0", "[::1]", Duration::from_secs(10)).await);
+}

@@ -37,6 +37,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::UdpSocket;
 use tokio::sync::{broadcast, mpsc, oneshot};
 
@@ -160,6 +161,9 @@ impl DhtHandle {
     /// state. Use [`DhtHandle::bind_with`] to restore saved state or inject
     /// storage and randomness.
     ///
+    /// An IPv6 socket carries IPv6 only, so `0.0.0.0` and `[::]` can share a
+    /// port, and `[::]` alone does not serve IPv4.
+    ///
     /// # Errors
     ///
     /// Any error from binding a socket.
@@ -178,7 +182,7 @@ impl DhtHandle {
         let mut sockets = Vec::new();
         let mut local = Vec::new();
         for a in addrs {
-            let s = Arc::new(UdpSocket::bind(a).await?);
+            let s = Arc::new(bind_udp(*a).await?);
             let bound = s.local_addr()?;
             // an unspecified bind has no usable external address yet
             let external = (!bound.ip().is_unspecified()).then(|| bound.ip());
@@ -539,6 +543,20 @@ impl Pending {
         self.mutable.remove(&op);
         self.puts.remove(&op);
     }
+}
+
+/// Binds a non-blocking UDP socket. An IPv6 one is IPv6-only, as in
+/// libtorrent: its node serves one family, and a dual-stack socket would
+/// bring it IPv4 nodes as `::ffff:a.b.c.d` and take the IPv4 port too.
+async fn bind_udp(addr: SocketAddr) -> io::Result<UdpSocket> {
+    if addr.is_ipv4() {
+        return UdpSocket::bind(addr).await;
+    }
+    let s = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
+    s.set_only_v6(true)?;
+    s.set_nonblocking(true)?;
+    s.bind(&addr.into())?;
+    UdpSocket::from_std(s.into())
 }
 
 fn io_kind(e: &io::Error) -> SocketErrorKind {

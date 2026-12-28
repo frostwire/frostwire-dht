@@ -1,5 +1,9 @@
 UNRELEASED
 
+  - fix(driver): an IPv6 socket carries IPv6 only, so 0.0.0.0 and [::] can share
+    a port; binding both failed, and [::] alone gave an IPv6 node IPv4 traffic.
+    Whoever bound [::] to serve both families must now bind 0.0.0.0 too.
+
   - fix(driver): a node bound to a wildcard address learns its external address
     and takes a node ID that is valid for it (BEP 42); it kept a random ID,
     which nodes that enforce BEP 42 ignore. Other owners of a Dht can use the

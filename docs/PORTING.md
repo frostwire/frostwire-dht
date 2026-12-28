@@ -591,6 +591,7 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 
 | 8 | `src/kademlia/traversal_algorithm.cpp` `add_entry` (later aligned upstream in `83ac8fdf4`) | a node listing *us* in `nodes` previously made the lookup add and query our own ID: the request went to our own address, counted against the DoS blocker, and each such request that is dropped costs a 15 s timeout (found by the `dht_ops` fuzz target: 347 queued puts needed 600 clock steps) | **aligned with `83ac8fdf4`**: `add_entry` ignores our own node ID | `test_sim_dht_lookups_never_query_ourselves`, `test_sim_dht_queued_puts_of_one_slot_all_complete_in_order`, fuzz corpus `regress-queued-puts-of-one-slot` |
 | 9 | `src/kademlia/dht_tracker.cpp` `has_quota` | the 3-second burst is refilled in full after 3 s, or after `INT_MAX / limit` microseconds (an overflow guard): 0.27 s at 8 kB/s, so bursts spaced that far apart exceed the limit many times over | **fixed**: only the 3 s gap refills it; the product is computed in 64 bits | `dht_tracker::test_quota_spaced_bursts_stay_within_the_limit` |
+| 11 | `src/udp_socket.cpp` `open`, `src/session_impl.cpp` `setup_listener` | an error setting `v6_only` on an IPv6 socket is ignored, which can leave a dual-stack socket | the driver's IPv6 sockets are always IPv6-only too, but the error fails `DhtHandle::bind` | `driver::test_driver_ipv6_socket_is_ipv6_only`, `driver::test_driver_wildcards_of_both_families_share_a_port` |
 
 ### Voting on the external address
 
