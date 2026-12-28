@@ -22,6 +22,8 @@
 //! deterministic tests, [`DefaultStorage::with_system`] otherwise), and the
 //! owner pushes settings changes with [`DhtStorage::set_settings`].
 //! [`DhtStorage::tick`] receives `now` explicitly, as PORTING.md specifies.
+//! The other calls take no time, so the owner also announces it with
+//! [`DhtStorage::set_time`]; [`crate::tracker::Dht`] does this itself.
 //!
 //! # What is bounded
 //!
@@ -104,6 +106,35 @@ impl StorageCounters {
 /// across threads. Authentication of BEP 44 items is the caller's job: this
 /// layer only stores what it is given.
 pub trait DhtStorage: Send {
+    /// Hands the storage the owner's current time, on the same timeline as
+    /// the `now` of [`DhtStorage::tick`], before any call that may stamp or
+    /// compare one ([`DhtStorage::announce_peer`], the `put_*` methods,
+    /// [`DhtStorage::get_infohashes_sample`]). [`crate::tracker::Dht`] calls
+    /// it before it lets a node use the storage.
+    ///
+    /// The default does nothing, for storages that keep their own time. A
+    /// wrapper around another storage should forward it: a
+    /// [`DefaultStorage::with_system`] that never hears it stays on the
+    /// system clock, a different timeline from the `now` given to `tick`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use frostwire_dht::settings::DhtSettings;
+    /// use frostwire_dht::sha1_hash::Sha1Hash;
+    /// use frostwire_dht::storage::{DefaultStorage, DhtStorage};
+    /// use frostwire_dht::time::Time;
+    /// use std::time::Duration;
+    ///
+    /// let mut s = DefaultStorage::with_system(&DhtSettings::default());
+    /// let now = Time::from_duration(Duration::from_secs(1_800_000_000));
+    /// s.set_time(now);
+    /// s.announce_peer(&Sha1Hash::MIN, "4.4.4.4:6881".parse().unwrap(), "", false);
+    /// s.tick(now + Duration::from_secs(60));
+    /// assert_eq!(s.counters().peers, 1);
+    /// ```
+    fn set_time(&mut self, _now: Time) {}
+
     /// Tells the storage the node IDs of every DHT instance in the process.
     /// Implementations keep them to decide which item to evict (the one
     /// farthest from every ID, discounted by popularity).
@@ -325,6 +356,26 @@ impl Rng for BlockRng {
     }
 }
 
+/// Where [`DefaultStorage`] reads the time from.
+enum TimeSource {
+    /// The clock given to [`DefaultStorage::new`].
+    Injected(Box<dyn Clock + Send + Sync>),
+    /// [`DefaultStorage::with_system`] that no owner has told the time.
+    System(SystemClock),
+    /// The time the owner last passed to [`DhtStorage::set_time`].
+    Owner(Time),
+}
+
+impl TimeSource {
+    fn now(&self) -> Time {
+        match self {
+            Self::Injected(clock) => clock.now(),
+            Self::System(clock) => clock.now(),
+            Self::Owner(now) => *now,
+        }
+    }
+}
+
 /// The in-RAM [`DhtStorage`] (libtorrent `dht_default_storage`).
 ///
 /// Peers live in a map of sorted vectors, items in two ordered maps keyed by
@@ -356,7 +407,7 @@ pub struct DefaultStorage {
     immutable: BTreeMap<Sha1Hash, StoredItem>,
     mutable: BTreeMap<Sha1Hash, MutableItem>,
     sample: InfohashesSample,
-    clock: Box<dyn Clock + Send + Sync>,
+    clock: TimeSource,
     // `get_peers` is `&self` (as in libtorrent, where `aux::random` is a
     // global) but must draw randomness; the mutex is uncontended in
     // practice because the owning node is single threaded.
@@ -374,11 +425,22 @@ impl std::fmt::Debug for DefaultStorage {
 impl DefaultStorage {
     /// A storage reading `clock` for announce and item times and drawing
     /// random peer selections from `rng`. Settings are copied; push updates
-    /// with [`DhtStorage::set_settings`].
+    /// with [`DhtStorage::set_settings`]. It reads only `clock`:
+    /// [`DhtStorage::set_time`] is ignored, so when a [`crate::tracker::Dht`]
+    /// owns it `clock` must share the timeline of the `now` passed to the
+    /// tracker.
     #[must_use]
     pub fn new(
         settings: &DhtSettings,
         clock: Box<dyn Clock + Send + Sync>,
+        rng: Box<dyn Rng + Send>,
+    ) -> Self {
+        Self::with_time_source(settings, TimeSource::Injected(clock), rng)
+    }
+
+    fn with_time_source(
+        settings: &DhtSettings,
+        clock: TimeSource,
         rng: Box<dyn Rng + Send>,
     ) -> Self {
         Self {
@@ -395,12 +457,14 @@ impl DefaultStorage {
     }
 
     /// A storage on the real monotonic clock and the OS random number
-    /// generator (libtorrent's `dht_default_storage_constructor`).
+    /// generator (libtorrent's `dht_default_storage_constructor`). Once an
+    /// owner passes its time to [`DhtStorage::set_time`], as
+    /// [`crate::tracker::Dht`] does, the storage uses that instead.
     #[must_use]
     pub fn with_system(settings: &DhtSettings) -> Self {
-        Self::new(
+        Self::with_time_source(
             settings,
-            Box::new(SystemClock::new()),
+            TimeSource::System(SystemClock::new()),
             Box::new(BlockRng::new()),
         )
     }
@@ -525,6 +589,12 @@ fn truncate_name(name: &str) -> &str {
 }
 
 impl DhtStorage for DefaultStorage {
+    fn set_time(&mut self, now: Time) {
+        if !matches!(self.clock, TimeSource::Injected(_)) {
+            self.clock = TimeSource::Owner(now);
+        }
+    }
+
     fn update_node_ids(&mut self, ids: &[NodeId]) {
         self.node_ids = ids.to_vec();
     }

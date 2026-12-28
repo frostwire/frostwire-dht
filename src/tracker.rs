@@ -315,7 +315,11 @@ impl DhtBuilder {
     }
 
     /// The BEP 5/44/51 storage the nodes share; defaults to
-    /// [`DefaultStorage`] on the system clock.
+    /// [`DefaultStorage::with_system`]. The tracker passes it the `now` it is
+    /// given ([`DhtStorage::set_time`]), so the default keeps announces,
+    /// items, the sample cache and expiry on the caller's timeline, whatever
+    /// its epoch. A [`DefaultStorage::new`] keeps reading its own clock,
+    /// which must then share that timeline.
     #[must_use]
     pub fn storage(mut self, storage: Box<dyn DhtStorage>) -> Self {
         self.storage = Some(storage);
@@ -644,6 +648,7 @@ impl Dht {
             ..
         } = self;
         let mut node = nodes.get_mut(idx)?.node.take()?;
+        storage.set_time(now); // every node use of the storage goes through here
         let own = nodes[idx].socket;
         let result = {
             let siblings = Siblings(nodes);

@@ -220,6 +220,7 @@ pub struct AnnounceFlags(u8)  // consts SEED, IMPLIED_PORT, SSL_TORRENT, EMPTY; 
 
 // storage.rs
 pub trait DhtStorage: Send {                                    // dht_storage_interface
+    fn set_time(&mut self, now: Time) {}                        // provided; the owner's clock
     fn update_node_ids(&mut self, ids: &[NodeId]);
     fn get_peers(&self, info_hash: &Sha1Hash, noseed: bool, scrape: bool, requester: IpAddr,
                  reply: &mut Entry) -> bool;                    // true = "full": token only for known requesters
@@ -239,14 +240,14 @@ pub trait DhtStorage: Send {                                    // dht_storage_i
 pub struct DefaultStorage;
 impl DefaultStorage {
     pub fn new(settings: &DhtSettings, clock: Box<dyn Clock + Send + Sync>, rng: Box<dyn Rng + Send>) -> Self;
-    pub fn with_system(settings: &DhtSettings) -> Self;         // SystemClock + SystemRng
+    pub fn with_system(settings: &DhtSettings) -> Self;         // SystemClock until set_time; OS random
     pub fn mutable_item_salt(&self, target: &Sha1Hash) -> Option<&[u8]>;
 }
 ```
 
 * The storage owns its `Clock` (announce/put timestamps) and `Rng` (peer and sample selection),
   because `get_peers` is `&self` and `announce_peer`/`put_*` take no `now`; `tick(now)` takes it
-  explicitly. Use a clone of the same `ManualClock` in tests. **The node must call
+  explicitly. The tracker calls `set_time(now)` before a node uses the storage. Use a clone of the same `ManualClock` in tests. **The node must call
   `set_settings` whenever its `DhtSettings` change** (libtorrent's storage reads them live).
 * `get_peers` on an unknown torrent leaves `reply` untouched (libtorrent's tests only observe empty
   entries because C++ `operator[]` creates them). `name` is `&str`, truncated to 100 bytes at a char boundary.
@@ -591,6 +592,7 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 
 | 8 | `src/kademlia/traversal_algorithm.cpp` `add_entry` (later aligned upstream in `83ac8fdf4`) | a node listing *us* in `nodes` previously made the lookup add and query our own ID: the request went to our own address, counted against the DoS blocker, and each such request that is dropped costs a 15 s timeout (found by the `dht_ops` fuzz target: 347 queued puts needed 600 clock steps) | **aligned with `83ac8fdf4`**: `add_entry` ignores our own node ID | `test_sim_dht_lookups_never_query_ourselves`, `test_sim_dht_queued_puts_of_one_slot_all_complete_in_order`, fuzz corpus `regress-queued-puts-of-one-slot` |
 | 9 | `src/kademlia/dht_tracker.cpp` `has_quota` | the 3-second burst is refilled in full after 3 s, or after `INT_MAX / limit` microseconds (an overflow guard): 0.27 s at 8 kB/s, so bursts spaced that far apart exceed the limit many times over | **fixed**: only the 3 s gap refills it; the product is computed in 64 bits | `dht_tracker::test_quota_spaced_bursts_stay_within_the_limit` |
+| 10 | `src/kademlia/dht_storage.cpp` (`aux::time_now()` in `announce_peer`, `put_*`, `refresh_infohashes_sample`) | the storage and the tracker read one global clock | there is none: the tracker hands the storage its caller's `now` through `DhtStorage::set_time` (no-op by default) before a node uses it. `DefaultStorage::with_system` follows it; `DefaultStorage::new` keeps reading its own clock | `tracker_surface::test_stored_peer_expires_on_the_callers_time`, `test_stored_item_expires_on_the_callers_time`, `test_sample_cache_refreshes_on_the_callers_time`, `storage::test_set_time_does_not_override_an_explicit_clock` |
 | 11 | `src/udp_socket.cpp` `open`, `src/session_impl.cpp` `setup_listener` | an error setting `v6_only` on an IPv6 socket is ignored, which can leave a dual-stack socket | the driver's IPv6 sockets are always IPv6-only too, but the error fails `DhtHandle::bind` | `driver::test_driver_ipv6_socket_is_ipv6_only`, `driver::test_driver_wildcards_of_both_families_share_a_port` |
 
 ### Voting on the external address

@@ -11,9 +11,10 @@ use std::time::Duration;
 use frostwire_dht::bencode::{decode, Entry};
 use frostwire_dht::ed25519::{create_keypair, create_seed};
 use frostwire_dht::events::{Event, OpId};
-use frostwire_dht::item::{item_target_id, Item};
+use frostwire_dht::item::{immutable_item_target_id, item_target_id, Item};
 use frostwire_dht::rng::{Rng, TestRng};
 use frostwire_dht::settings::DhtSettings;
+use frostwire_dht::storage::{DefaultStorage, DhtStorage};
 use frostwire_dht::testing::{addr4, ep};
 use frostwire_dht::time::Time;
 use frostwire_dht::tracker::{Datagram, Dht, SocketErrorKind, SocketId};
@@ -800,4 +801,144 @@ fn test_send_failure_ends_only_the_request_in_the_datagram() {
     assert_eq!(response.len(), 1);
     dht.send_failed(&response[0], now());
     assert_eq!(in_flight(&mut dht), [0, 3]);
+}
+
+/// A caller's clock that counts from the Unix epoch, far from the zero of
+/// any clock the crate could start for itself.
+fn unix_now() -> Time {
+    Time::ZERO + Duration::from_secs(1_800_000_000)
+}
+
+fn minutes(m: u64) -> Duration {
+    Duration::from_secs(m * 60)
+}
+
+/// A started tracker at [`unix_now`] with the given settings and the storage
+/// it builds for itself (or `storage`).
+fn started(settings: DhtSettings, storage: Option<Box<dyn DhtStorage>>) -> (Dht, SocketId) {
+    let builder = Dht::builder(settings).rng(Box::new(TestRng::new(7)));
+    let mut dht = match storage {
+        Some(s) => builder.storage(s).build(),
+        None => builder.build(),
+    };
+    let socket = dht.add_socket(ep("10.0.0.1", 6881), None, unix_now());
+    dht.start(unix_now());
+    let _ = transmitted(&mut dht);
+    (dht, socket)
+}
+
+/// Sends the query `q` with `args` from `from` and returns the `r` of the
+/// answer.
+fn ask(
+    dht: &mut Dht,
+    socket: SocketId,
+    from: SocketAddr,
+    q: &str,
+    mut args: Entry,
+    at: Time,
+) -> Entry {
+    args.set("id", [b'a'; 20]);
+    let mut query = Entry::dict();
+    query
+        .set("y", "q")
+        .set("q", q)
+        .set("t", "aa")
+        .set("a", args);
+    let _ = transmitted(dht);
+    assert!(dht.incoming_packet(socket, from, &query.encode(), at));
+    let answer = transmitted(dht)
+        .iter()
+        .map(|p| Entry::from_node(&decode(p).expect("bencode")))
+        .find(|m| m.get("r").is_some())
+        .expect("a response");
+    answer.get("r").expect("r").clone()
+}
+
+/// The write token in a `get_peers` or `get` response.
+fn token(response: &Entry) -> Entry {
+    response.get("token").expect("token").clone()
+}
+
+/// Announces `from` as a peer of `info_hash`.
+fn announce(dht: &mut Dht, socket: SocketId, from: SocketAddr, info_hash: Sha1Hash, at: Time) {
+    let mut args = Entry::dict();
+    args.set("info_hash", info_hash.0);
+    let response = ask(dht, socket, from, "get_peers", args.clone(), at);
+    args.set("port", 6881).set("token", token(&response));
+    ask(dht, socket, from, "announce_peer", args, at);
+}
+
+/// A stored peer lives its 45 minutes on the caller's timeline, counted from
+/// the announce (not from the last timer), whether the tracker built the
+/// storage itself or was given [`DefaultStorage::with_system`].
+#[test]
+fn test_stored_peer_expires_on_the_callers_time() {
+    let explicit: Box<dyn DhtStorage> =
+        Box::new(DefaultStorage::with_system(&DhtSettings::default()));
+    for storage in [None, Some(explicit)] {
+        let (mut dht, socket) = started(DhtSettings::default(), storage);
+        let at = unix_now() + minutes(60);
+        announce(&mut dht, socket, ep("4.4.4.4", 4000), Sha1Hash([1; 20]), at);
+        dht.poll(at + minutes(30));
+        assert_eq!(dht.storage().counters().peers, 1, "still alive");
+        dht.poll(at + minutes(46));
+        assert_eq!(dht.storage().counters().peers, 0, "expired");
+    }
+}
+
+/// A stored item lives `item_lifetime` on the caller's timeline.
+#[test]
+fn test_stored_item_expires_on_the_callers_time() {
+    let settings = DhtSettings {
+        item_lifetime: 120 * 60,
+        ..DhtSettings::default()
+    };
+    let (mut dht, socket) = started(settings, None);
+    let from = ep("4.4.4.4", 4000);
+    let at = unix_now() + minutes(60);
+    let value = Entry::from("val");
+    let mut args = Entry::dict();
+    args.set("target", immutable_item_target_id(&value.encode()).0);
+    let response = ask(&mut dht, socket, from, "get", args, at);
+    let mut args = Entry::dict();
+    args.set("v", value).set("token", token(&response));
+    ask(&mut dht, socket, from, "put", args, at);
+    dht.poll(at + minutes(119));
+    assert_eq!(dht.storage().counters().immutable_data, 1, "still alive");
+    dht.poll(at + minutes(122));
+    assert_eq!(dht.storage().counters().immutable_data, 0, "expired");
+}
+
+/// The BEP 51 sample is rebuilt once its interval has passed on the caller's
+/// timeline.
+#[test]
+fn test_sample_cache_refreshes_on_the_callers_time() {
+    let settings = DhtSettings {
+        max_infohashes_sample_count: 1,
+        sample_infohashes_interval: 3600,
+        ..DhtSettings::default()
+    };
+    let (mut dht, socket) = started(settings, None);
+    let sample = |dht: &mut Dht, at: Time| {
+        let mut args = Entry::dict();
+        args.set("target", [2u8; 20]);
+        let response = ask(
+            dht,
+            socket,
+            ep("4.4.4.9", 4000),
+            "sample_infohashes",
+            args,
+            at,
+        );
+        response.get("samples").expect("samples").clone()
+    };
+    let (old, new) = (Sha1Hash([1; 20]), Sha1Hash([3; 20]));
+    let at = unix_now();
+    announce(&mut dht, socket, ep("4.4.4.4", 4000), old, at);
+    assert_eq!(sample(&mut dht, at), Entry::from(old.0.as_slice()));
+
+    let later = at + minutes(61);
+    dht.poll(later); // the first torrent's only peer has expired
+    announce(&mut dht, socket, ep("4.4.4.5", 4000), new, later);
+    assert_eq!(sample(&mut dht, later), Entry::from(new.0.as_slice()));
 }

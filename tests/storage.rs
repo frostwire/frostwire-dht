@@ -268,6 +268,18 @@ fn test_set_custom_storage_is_usable_as_trait_object() {
     assert_eq!(values(&reply).len(), 1);
 }
 
+/// A storage built on an explicit clock keeps reading it, whatever time its
+/// owner announces.
+#[test]
+fn test_set_time_does_not_override_an_explicit_clock() {
+    let (mut s, clock) = create_default_dht_storage(&test_settings());
+    s.set_time(clock.now() + Duration::from_secs(1_800_000_000));
+    s.announce_peer(&n("01"), ep("1.2.3.4", 5), "x", false);
+    clock.advance(Duration::from_secs(46 * 60));
+    s.tick(clock.now());
+    assert_eq!(s.counters().peers, 0);
+}
+
 /// Port of `TEST_CASE(peer_limit)`: the peers of one torrent never exceed
 /// `max_peers`.
 #[test]
