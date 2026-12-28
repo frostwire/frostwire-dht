@@ -39,7 +39,7 @@ use std::time::Duration;
 
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::UdpSocket;
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{broadcast, mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
 
 use crate::announce_flags::AnnounceFlags;
 use crate::bencode::Entry;
@@ -56,6 +56,14 @@ use crate::types::PublicKey;
 /// Largest datagram the driver reads. DHT messages are far smaller;
 /// libtorrent reads 1300 bytes.
 const RECV_BUFFER: usize = 2048;
+
+/// The most datagrams read but not yet handled, over all sockets. When the
+/// task falls behind, the readers stop and the kernel drops the excess.
+const MAX_INBOUND: usize = 256;
+
+/// The most commands waiting for the task. Beyond it the `async` methods
+/// wait their turn.
+const MAX_COMMANDS: usize = 1024;
 
 /// Why a [`DhtHandle`] operation did not produce its answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -124,6 +132,10 @@ enum Command {
     Shutdown,
 }
 
+/// A command and its place in the queue, free again once the task has taken
+/// it. [`Command::Shutdown`] needs none: it must always get through.
+type Queued = (Command, Option<OwnedSemaphorePermit>);
+
 /// A BEP 51 answer (see [`Event::SampleInfohashes`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SampleReply {
@@ -142,7 +154,9 @@ pub struct SampleReply {
 /// A running DHT: clone it freely, every clone talks to the same task.
 #[derive(Clone)]
 pub struct DhtHandle {
-    cmd: mpsc::UnboundedSender<Command>,
+    cmd: mpsc::UnboundedSender<Queued>,
+    /// One permit per place in the command queue.
+    room: Arc<Semaphore>,
     events: broadcast::Sender<Event>,
     local: Arc<Vec<SocketAddr>>,
 }
@@ -196,6 +210,7 @@ impl DhtHandle {
         tokio::spawn(run(dht, sockets, clock, cmd_rx, events.clone()));
         Ok(Self {
             cmd: cmd_tx,
+            room: Arc::new(Semaphore::new(MAX_COMMANDS)),
             events,
             local: Arc::new(local),
         })
@@ -215,16 +230,23 @@ impl DhtHandle {
         self.events.subscribe()
     }
 
-    fn send(&self, c: Command) {
+    fn send(&self, c: Command, place: Option<OwnedSemaphorePermit>) {
         // the task is gone only after shutdown; a late command is dropped
         // and its reply channel closes, which `ask` reports as
         // `OpError::Cancelled` and `save_state` as `None`
-        let _ = self.cmd.send(c);
+        let _ = self.cmd.send((c, place));
+    }
+
+    /// Queues a command, waiting for a place if there is none.
+    async fn send_queued(&self, c: Command) {
+        // never closed, so there always is a permit in the end
+        let place = Arc::clone(&self.room).acquire_owned().await;
+        self.send(c, place.ok());
     }
 
     async fn ask<T>(&self, make: impl FnOnce(Reply<T>) -> Command) -> Result<T, OpError> {
         let (tx, rx) = oneshot::channel();
-        self.send(make(tx));
+        self.send_queued(make(tx)).await;
         rx.await.unwrap_or(Err(OpError::Cancelled))
     }
 
@@ -265,12 +287,16 @@ impl DhtHandle {
 
     /// Starts a `get_peers` lookup and returns the stream of peers as nodes
     /// answer (each peer once). The stream ends when the lookup has
-    /// finished, the DHT shut down, or the receiver is dropped. See
-    /// [`DhtHandle::lookup_peers`] for the collecting form.
+    /// finished, the DHT shut down, or the receiver is dropped; at once if
+    /// too many operations are in flight or 1024 commands wait for the DHT's
+    /// task. See [`DhtHandle::lookup_peers`] for the collecting form.
     #[must_use]
     pub fn get_peers(&self, info_hash: NodeId) -> mpsc::UnboundedReceiver<Vec<SocketAddr>> {
         let (sink, rx) = mpsc::unbounded_channel();
-        self.send(Command::GetPeers { info_hash, sink });
+        // this cannot wait; without a place `sink` drops, ending the stream
+        if let Ok(place) = Arc::clone(&self.room).try_acquire_owned() {
+            self.send(Command::GetPeers { info_hash, sink }, Some(place));
+        }
         rx
     }
 
@@ -375,7 +401,7 @@ impl DhtHandle {
     /// endpoints.
     pub async fn save_state(&self) -> Option<DhtState> {
         let (tx, rx) = oneshot::channel();
-        self.send(Command::State(tx));
+        self.send_queued(Command::State(tx)).await;
         rx.await.ok()
     }
 
@@ -383,7 +409,7 @@ impl DhtHandle {
     /// [`OpError::Cancelled`]. Peer streams close and subscribers receive
     /// terminal events, just as when the last handle is dropped.
     pub fn shutdown(&self) {
-        self.send(Command::Shutdown);
+        self.send(Command::Shutdown, None);
     }
 }
 
@@ -623,7 +649,7 @@ struct Inbound {
 /// Reads one socket forever, handing datagrams to the main loop. Read
 /// errors (some platforms report ICMP unreachables this way, without the
 /// peer) do not stop the reader; a closed channel does.
-async fn reader(id: SocketId, sock: Arc<UdpSocket>, tx: mpsc::UnboundedSender<Inbound>) {
+async fn reader(id: SocketId, sock: Arc<UdpSocket>, tx: mpsc::Sender<Inbound>) {
     let mut buf = vec![0u8; RECV_BUFFER];
     loop {
         match sock.recv_from(&mut buf).await {
@@ -635,6 +661,7 @@ async fn reader(id: SocketId, sock: Arc<UdpSocket>, tx: mpsc::UnboundedSender<In
                         from,
                         data,
                     })
+                    .await
                     .is_err()
                 {
                     return;
@@ -653,11 +680,11 @@ async fn run(
     mut dht: Dht,
     sockets: Vec<(SocketId, Arc<UdpSocket>)>,
     clock: SystemClock,
-    mut cmd: mpsc::UnboundedReceiver<Command>,
+    mut cmd: mpsc::UnboundedReceiver<Queued>,
     events: broadcast::Sender<Event>,
 ) {
     let mut pending = Pending::default();
-    let (in_tx, mut inbound) = mpsc::unbounded_channel();
+    let (in_tx, mut inbound) = mpsc::channel(MAX_INBOUND);
     let readers: Vec<_> = sockets
         .iter()
         .map(|(id, s)| tokio::spawn(reader(*id, Arc::clone(s), in_tx.clone())))
@@ -676,7 +703,7 @@ async fn run(
                 dht.incoming_packet(d.socket, d.from, &d.data, clock.now());
             }
             c = cmd.recv() => {
-                let Some(c) = c else { break };
+                let Some((c, _place)) = c else { break };
                 if !handle(&mut dht, c, &mut pending, clock.now()) {
                     break;
                 }

@@ -461,3 +461,32 @@ async fn test_driver_ipv6_socket_is_ipv6_only() {
     assert!(!answered("127.0.0.1:0", "127.0.0.1", Duration::from_secs(1)).await);
     assert!(answered("[::1]:0", "[::1]", Duration::from_secs(10)).await);
 }
+
+/// Lookups started faster than the driver takes them do not pile up: past
+/// 1024 the stream ends at once. What was queued runs, waiting methods get
+/// their turn, and a shutdown always gets through.
+#[tokio::test]
+async fn test_driver_command_queue_is_bounded() {
+    use tokio::sync::mpsc::error::TryRecvError;
+    let n = node().await;
+    // no await here, so the driver's task takes nothing
+    let mut streams: Vec<_> = (0..3000u32)
+        .map(|i| n.get_peers(Sha1Hash::of(&i.to_be_bytes())))
+        .collect();
+    let refused = streams
+        .iter_mut()
+        .filter_map(|s| s.try_recv().err())
+        .filter(|e| *e == TryRecvError::Disconnected)
+        .count();
+    assert_eq!(refused, 3000 - 1024);
+    let wait = Duration::from_secs(20);
+    let state = tokio::time::timeout(wait, n.save_state()).await;
+    assert!(state.expect("it gets a place").is_some());
+
+    let _streams: Vec<_> = (0..3000u32)
+        .map(|i| n.get_peers(Sha1Hash::of(&i.to_be_bytes())))
+        .collect();
+    n.shutdown();
+    let state = tokio::time::timeout(wait, n.save_state()).await;
+    assert!(state.expect("the driver has stopped").is_none());
+}
