@@ -13,6 +13,9 @@ UNRELEASED
     which nodes that enforce BEP 42 ignore. Other owners of a Dht can use the
     new ip_voter module, fed by the new Event::ExternalAddressVote.
 
+  - fix(routing_table): find_node returns the closest nodes of the table; near
+    our own ID it could miss one of the 8 closest.
+
   - fix(storage): the default storage of a Dht uses the caller's `now`; with a
     clock far from zero (Unix time) stored peers and items were lost at once.
     New: DhtStorage::set_time, which wrappers of a storage should forward.

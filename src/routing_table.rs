@@ -45,6 +45,10 @@
 //!   first (empty) bucket as a side effect when the table is empty, here an
 //!   empty table simply returns no nodes. [`RoutingTable::num_active_buckets`]
 //!   of a table that was only queried is therefore `0`, not `1`.
+//! * [`RoutingTable::find_node`] returns the closest nodes of the whole table.
+//!   libtorrent takes the buckets closer to us than the target's in table
+//!   order and stops at the first that fills the result, so near our own ID it
+//!   can miss a nearer node in a later one.
 //! * [`RoutingTable::depth`] of an empty table is `0`, not `-1`, and the
 //!   cached depth never goes negative. libtorrent's `routing_table::depth()`
 //!   stores `-1` for an empty table and then returns it forever, even after
@@ -986,11 +990,14 @@ impl RoutingTable {
     /// `find_node`); `count == 0` means `bucket_size`.
     ///
     /// Only confirmed nodes are returned unless
-    /// [`FindNodeOptions::INCLUDE_FAILED`] is given. The search starts in the
-    /// bucket the target falls into, continues to the closer buckets, and
-    /// finally to the farther ones. When more than `count` candidates are
-    /// found in the last bucket visited, the closest are selected, but the
-    /// result is **not sorted**: only its membership is specified.
+    /// [`FindNodeOptions::INCLUDE_FAILED`] is given. The result holds exactly
+    /// the closest such live nodes of the whole table by XOR distance, but it
+    /// is **not sorted**: only its membership is specified.
+    ///
+    /// The buckets are visited closest first, starting with the one the
+    /// target falls into, until `count` nodes are found. libtorrent takes the
+    /// buckets closer to us in table order instead, and so can miss a nearer
+    /// node.
     ///
     /// # Examples
     ///
@@ -1017,9 +1024,21 @@ impl RoutingTable {
         let include_failed = options.contains(FindNodeOptions::INCLUDE_FAILED);
         let first = self.bucket_index_for(target);
         let mut found = Vec::with_capacity(count.min(self.bucket_limit(first)));
-        // First the target's bucket and the (closer) ones after it, then the
-        // (farther) ones before it.
-        let order = (first..self.buckets.len()).chain((0..first).rev());
+        // Bucket `j` (but the last) differs from our ID first at bit `j`, and
+        // every bucket after it agrees with us there. So it is closer to the
+        // target than all of them if the target differs from us at that bit
+        // too, and farther than all of them if not. That orders the buckets:
+        // no node of one is closer than any node of an earlier one. The
+        // target agrees with us on every bit before `first`, so the buckets
+        // before it come last, nearest first.
+        let from_us = *target ^ self.id;
+        let differs = |j: &usize| from_us.0[j / 8] & (0x80 >> (j % 8)) != 0;
+        let last = self.buckets.len() - 1;
+        let order = (first..last)
+            .filter(differs)
+            .chain(std::iter::once(last))
+            .chain((first..last).rev().filter(|j| !differs(j)))
+            .chain((0..first).rev());
         for j in order {
             let bucket = &self.buckets[j].live_nodes;
             extend_closest(&mut found, count, target, bucket, |n| {
@@ -1706,18 +1725,20 @@ fn extend_closest(
         return;
     }
     let mut farthest = (0, 0);
-    for n in accepted {
+    // `for_each`, not `for`: internal iteration keeps the filtering inside one
+    // loop.
+    accepted.for_each(|n| {
         let distance = distance_key(&n.id, target);
         if found.len() == count {
             if distance >= farthest {
-                continue;
+                return;
             }
             found.pop();
         }
         let closer = found[start..].partition_point(|m| distance_key(&m.id, target) <= distance);
         found.insert(start + closer, *n);
         farthest = distance_key(&found[found.len() - 1].id, target);
-    }
+    });
 }
 
 /// The traversals' view of the table (see [`crate::ctx::TableOps`]): each

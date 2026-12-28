@@ -567,6 +567,12 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 
 
 
+## libtorrent divergences in the routing table
+
+| libtorrent | behaviour | here | test |
+|---|---|---|---|
+| `src/kademlia/routing_table.cpp` `find_node` | after the target's bucket it takes the buckets closer to us in table order and stops at the first that fills the result. Those buckets are one distance band from the target, so a later one can hold a nearer node: 0.25-1.4% of targets near our ID miss one of the 8 closest | **fixed**: the buckets are visited in distance order (bucket `j` comes before the deeper ones when the target differs from our ID at bit `j`, after them when not), so the result is exactly the closest eligible live nodes | `routing_table::test_find_node_returns_the_closest_nodes_of_the_table`, `test_find_node_underfilled_last_bucket_goes_on_to_farther_ones`, `test_find_node_spills_into_neighbouring_buckets` |
+
 ## libtorrent divergences and quirks found by WP2 (rpc manager, traversals)
 
 | # | libtorrent | behaviour | here | test |

@@ -1291,11 +1291,10 @@ fn test_find_node_spills_into_neighbouring_buckets() {
         t.size().0,
         "every live node is eventually returned"
     );
-    // libtorrent takes whole buckets in table order (the target's bucket, then
-    // the ones closer to us) and only ranks within the last one it needs, so
-    // 0x20 (bucket 2) is taken before the nearer 0x01 (bucket 7).
+    // 0x01 (bucket 7) is nearer than 0x20 (bucket 2). libtorrent takes whole
+    // buckets in table order and returns 0x20 instead.
     let top3 = t.find_node(&target, FindNodeOptions::NONE, 3);
-    let want: BTreeSet<_> = [0x40u8, 0x50, 0x20].map(|b| id_with(b, 7)).into();
+    let want: BTreeSet<_> = [0x40u8, 0x50, 0x01].map(|b| id_with(b, 7)).into();
     assert_eq!(top3.iter().map(|e| e.id).collect::<BTreeSet<_>>(), want);
 }
 
@@ -1852,43 +1851,90 @@ fn share_prefix(id: &mut NodeId, from: &NodeId, bits: usize) {
     }
 }
 
-/// `find_node` selects what libtorrent does: whole buckets, the target's
-/// first, then the ones closer to us, then the farther ones, and the closest
-/// nodes of the last one needed. The reference here sorts every bucket.
-#[test]
-fn test_find_node_matches_sorting_every_bucket() {
-    let mut rng = TestRng::new(77);
-    let mut t = v4_table(rng.random_hash(), 8, &plain_settings());
-    fill_deep(&mut t, &mut rng, 3000);
-    let last = t.num_active_buckets() - 1;
-    assert!(last > 10, "the lookups must span several buckets");
-    for round in 0..4000usize {
-        let mut target = rng.random_hash();
-        share_prefix(&mut target, &t.id(), round % 20);
-        let count = 1 + round % 40;
-        let options = [FindNodeOptions::NONE, FindNodeOptions::INCLUDE_FAILED][round % 2];
-        let first = last.min((159 - distance_exp(&t.id(), &target)) as usize);
+/// The IDs `find_node` must return: the `count` eligible live nodes of the
+/// whole table with the smallest XOR distance to `target`, sorted by ID.
+fn exhaustive_closest(
+    t: &RoutingTable,
+    target: &NodeId,
+    options: FindNodeOptions,
+    count: usize,
+) -> Vec<NodeId> {
+    let mut ids: Vec<NodeId> = t
+        .buckets()
+        .iter()
+        .flat_map(|b| &b.live_nodes)
+        .filter(|n| options.contains(FindNodeOptions::INCLUDE_FAILED) || n.confirmed())
+        .map(|n| n.id)
+        .collect();
+    ids.sort_by_key(|id| *id ^ *target);
+    ids.truncate(count);
+    ids.sort_unstable();
+    ids
+}
 
-        let mut want = Vec::new();
-        for i in (first..=last).chain((0..first).rev()) {
-            let mut bucket: Vec<_> = t.buckets()[i]
-                .live_nodes
-                .iter()
-                .filter(|n| options == FindNodeOptions::INCLUDE_FAILED || n.confirmed())
-                .map(|n| n.id)
-                .collect();
-            bucket.sort_by_key(|id| *id ^ target);
-            bucket.truncate(count - want.len());
-            want.extend(bucket);
+fn found_ids(
+    t: &RoutingTable,
+    target: &NodeId,
+    options: FindNodeOptions,
+    count: usize,
+) -> Vec<NodeId> {
+    let mut ids: Vec<_> = t
+        .find_node(target, options, count)
+        .iter()
+        .map(|n| n.id)
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+/// `find_node` returns exactly the closest eligible nodes, checked against a
+/// sort of the whole table: small and deep tables, plain and extended
+/// buckets, random targets and targets near our ID.
+#[test]
+fn test_find_node_returns_the_closest_nodes_of_the_table() {
+    let mut rng = TestRng::new(77);
+    for (extended, nodes) in [(false, 12), (false, 60), (false, 3000), (true, 3000)] {
+        let settings = DhtSettings {
+            extended_routing_table: extended,
+            ..plain_settings()
+        };
+        let mut t = v4_table(rng.random_hash(), 8, &settings);
+        fill_deep(&mut t, &mut rng, nodes);
+        let last = t.num_active_buckets() - 1;
+        assert!(nodes < 3000 || last > 10, "the lookups must span buckets");
+        for round in 0..4000usize {
+            let mut target = rng.random_hash();
+            share_prefix(&mut target, &t.id(), round % 20);
+            let count = 1 + round % 40;
+            let options = [FindNodeOptions::NONE, FindNodeOptions::INCLUDE_FAILED][round % 2];
+            assert_eq!(
+                found_ids(&t, &target, options, count),
+                exhaustive_closest(&t, &target, options, count),
+                "{nodes} nodes, extended {extended}: target {target}, count {count}"
+            );
         }
-        want.sort_unstable();
-        let mut got: Vec<_> = t
-            .find_node(&target, options, count)
-            .iter()
-            .map(|n| n.id)
-            .collect();
-        got.sort_unstable();
-        assert_eq!(got, want, "target {target}, count {count}");
+    }
+}
+
+/// The last bucket holds every deeper prefix; when it cannot fill the result
+/// the search goes on into the farther buckets, closest first.
+#[test]
+fn test_find_node_underfilled_last_bucket_goes_on_to_farther_ones() {
+    let mut g = EpGen::new(36);
+    let mut t = v4_table(id_with(0x00, 0), 2, &plain_settings());
+    for first in [0x80u8, 0x90, 0x50, 0x40, 0x20] {
+        assert!(t.node_seen(id_with(first, 7), g.ep(), 10, now()));
+    }
+    assert_eq!(t.num_active_buckets(), 3);
+    assert_eq!(t.bucket_len(2), 1, "the last bucket is underfilled");
+    for target in [id_with(0x21, 0), id_with(0x01, 0)] {
+        for count in 1..=6 {
+            assert_eq!(
+                found_ids(&t, &target, FindNodeOptions::NONE, count),
+                exhaustive_closest(&t, &target, FindNodeOptions::NONE, count),
+                "target {target}, count {count}"
+            );
+        }
     }
 }
 
