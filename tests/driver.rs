@@ -490,3 +490,24 @@ async fn test_driver_command_queue_is_bounded() {
     let state = tokio::time::timeout(wait, n.save_state()).await;
     assert!(state.expect("the driver has stopped").is_none());
 }
+
+/// Shutting down releases everyone waiting for a place in the command queue,
+/// also when places were handed to futures nobody polls any more.
+#[tokio::test]
+async fn test_driver_shutdown_with_a_full_queue_leaves_nobody_waiting() {
+    let n = node().await;
+    let _streams: Vec<_> = (0..1024u32)
+        .map(|i| n.get_peers(Sha1Hash::of(&i.to_be_bytes())))
+        .collect();
+    let mut stalled: Vec<_> = (0..1024).map(|_| Box::pin(n.save_state())).collect();
+    for f in &mut stalled {
+        tokio::select! {
+            biased;
+            _ = f => panic!("the queue is full"),
+            () = std::future::ready(()) => {}
+        }
+    }
+    n.shutdown();
+    let state = tokio::time::timeout(Duration::from_secs(20), n.save_state()).await;
+    assert!(state.expect("the driver has stopped").is_none());
+}

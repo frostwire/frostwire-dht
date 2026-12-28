@@ -239,7 +239,7 @@ impl DhtHandle {
 
     /// Queues a command, waiting for a place if there is none.
     async fn send_queued(&self, c: Command) {
-        // never closed, so there always is a permit in the end
+        // closed by `shutdown`: then the command is as late as in `send`
         let place = Arc::clone(&self.room).acquire_owned().await;
         self.send(c, place.ok());
     }
@@ -409,7 +409,12 @@ impl DhtHandle {
     /// [`OpError::Cancelled`]. Peer streams close and subscribers receive
     /// terminal events, just as when the last handle is dropped.
     pub fn shutdown(&self) {
-        self.send(Command::Shutdown, None);
+        // closing the queue lets everyone waiting for a place go on, to find
+        // the DHT gone; a second call has nothing left to do
+        if !self.room.is_closed() {
+            self.room.close();
+            self.send(Command::Shutdown, None);
+        }
     }
 }
 
@@ -607,13 +612,11 @@ async fn flush(
         let Some((_, sock)) = sockets.iter().find(|(id, _)| *id == d.socket) else {
             continue;
         };
-        if let Err(e) = sock.send_to(&d.payload, d.to).await {
-            match io_kind(&e) {
-                // no route, no permission, no buffers: the datagram did not
-                // leave, no answer will come, and the node is not to blame
-                SocketErrorKind::Other => dht.send_failed(&d, clock.now()),
-                kind => dht.socket_error(kind, d.to, clock.now()),
-            }
+        if sock.send_to(&d.payload, d.to).await.is_err() {
+            // The datagram did not leave, so no answer will come. Whatever
+            // the error, `d.to` is not to blame: a "refused" here would be
+            // about an earlier datagram, perhaps to someone else.
+            dht.send_failed(&d, clock.now());
         }
     }
     deliver_events(dht, pending, events, clock.now());
