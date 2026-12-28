@@ -26,7 +26,8 @@ UNRELEASED
 
   - fix(driver): a request the operating system refuses to send fails at once
     for every send error; most waited 15 s for an answer.
-    The new Dht::send_failed does this without counting a failure of the node.
+    The new Dht::send_failed does this without counting a failure of the node,
+    and ends only the request in the datagram that failed.
 
   - docs: the README example is compiled by the tests, and the README and
     ARCHITECTURE.md match the Result<_, OpError> API.

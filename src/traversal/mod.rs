@@ -312,18 +312,20 @@ impl Traversals {
         self.settle(ctx, touched);
     }
 
-    /// The first request to `ep` could not be sent: it fails like in
-    /// [`Traversals::unreachable`], but not on the node's account.
-    pub(crate) fn send_failed(&mut self, ctx: &mut NodeCtx<'_>, ep: SocketAddr) {
-        let mut touched = Vec::new();
-        if let Some(obs) = ctx.rpc_unreachable(ep) {
-            if let Some(o) = ctx.rpc.observers.get_mut(obs) {
-                o.flags |= ObserverFlags::UNSENT;
-            }
-            touched.extend(self.dispatch_timeout(ctx, obs));
-            ctx.rpc.observers.release(obs);
+    /// Request `tid` to `ep` could not be sent: it fails like in
+    /// [`Traversals::unreachable`], but not on the node's account. `false` if
+    /// there is no such request.
+    pub(crate) fn send_failed(&mut self, ctx: &mut NodeCtx<'_>, tid: u16, ep: SocketAddr) -> bool {
+        let Some(obs) = ctx.rpc.take_matching(tid, ep) else {
+            return false;
+        };
+        if let Some(o) = ctx.rpc.observers.get_mut(obs) {
+            o.flags |= ObserverFlags::UNSENT;
         }
+        let touched = self.dispatch_timeout(ctx, obs).into_iter().collect();
+        ctx.rpc.observers.release(obs);
         self.settle(ctx, touched);
+        true
     }
 
     /// Shuts down cleanly (libtorrent `~rpc_manager`): no further request is

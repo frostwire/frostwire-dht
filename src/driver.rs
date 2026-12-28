@@ -560,7 +560,7 @@ async fn flush(
             match io_kind(&e) {
                 // no route, no permission, no buffers: the datagram did not
                 // leave, no answer will come, and the node is not to blame
-                SocketErrorKind::Other => dht.send_failed(d.to, clock.now()),
+                SocketErrorKind::Other => dht.send_failed(&d, clock.now()),
                 kind => dht.socket_error(kind, d.to, clock.now()),
             }
         }

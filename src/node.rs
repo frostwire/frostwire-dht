@@ -464,10 +464,11 @@ impl Node {
         self.with_ctx(env, |ctx, traversals| traversals.unreachable(ctx, ep));
     }
 
-    /// Tells the node a datagram to `ep` could not be sent: the first request
-    /// to it fails at once, without counting as a failure of that node.
-    pub(crate) fn send_failed(&mut self, env: &mut NodeEnv<'_>, ep: SocketAddr) {
-        self.with_ctx(env, |ctx, traversals| traversals.send_failed(ctx, ep));
+    /// Tells the node its request `tid` to `ep` could not be sent: it fails at
+    /// once, without counting as a failure of that node. `false` if the node
+    /// has no such request.
+    pub(crate) fn send_failed(&mut self, env: &mut NodeEnv<'_>, tid: u16, ep: SocketAddr) -> bool {
+        self.with_ctx(env, |ctx, traversals| traversals.send_failed(ctx, tid, ep))
     }
 
     /// Times out requests and ticks the storage when due (libtorrent

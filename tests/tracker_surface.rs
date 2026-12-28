@@ -16,7 +16,7 @@ use frostwire_dht::rng::{Rng, TestRng};
 use frostwire_dht::settings::DhtSettings;
 use frostwire_dht::testing::{addr4, ep};
 use frostwire_dht::time::Time;
-use frostwire_dht::tracker::{Dht, SocketErrorKind, SocketId};
+use frostwire_dht::tracker::{Datagram, Dht, SocketErrorKind, SocketId};
 use frostwire_dht::types::{PublicKey, SecretKey, SequenceNumber};
 use frostwire_dht::Sha1Hash;
 
@@ -729,7 +729,7 @@ fn test_send_failures_do_not_count_against_the_nodes() {
         while let Some(d) = dht.poll_transmit() {
             unsent += 1;
             pings += u32::from(second < 30);
-            dht.send_failed(d.to, at);
+            dht.send_failed(&d, at);
         }
         events.extend(dht.drain_events());
         at = at + Duration::from_secs(1);
@@ -745,4 +745,59 @@ fn test_send_failures_do_not_count_against_the_nodes() {
     }
     assert!(done(&dht.drain_events(), op));
     assert_ne!(table(&mut dht), before);
+}
+
+/// Everything queued for sending.
+fn queued(dht: &mut Dht) -> Vec<Datagram> {
+    std::iter::from_fn(|| dht.poll_transmit()).collect()
+}
+
+/// A datagram that could not be sent ends the request it carries and no
+/// other: not one another socket sent to the same node, not an earlier one
+/// that did leave, and none at all if the datagram was a response.
+#[test]
+fn test_send_failure_ends_only_the_request_in_the_datagram() {
+    let (mut dht, a) = dht();
+    let b = dht.add_socket(ep("10.0.1.1", 6881), None, now());
+    let in_flight = |dht: &mut Dht| {
+        [a, b].map(|s| {
+            let rpc = dht.node_mut(s).unwrap().rpc();
+            rpc.num_transactions()
+        })
+    };
+    let node = ep("8.8.8.8", 6881);
+
+    // both sockets ask the same node; only a's datagram fails
+    dht.add_node(node, now());
+    let sent = queued(&mut dht);
+    assert_eq!(in_flight(&mut dht), [1, 1]);
+    let of_a = sent.iter().find(|d| d.socket == a).expect("a's request");
+    dht.send_failed(of_a, now());
+    assert_eq!(in_flight(&mut dht), [0, 1]);
+
+    // a asks twice; the second datagram fails, the first is still answered
+    dht.add_node(node, now());
+    let first = queued(&mut dht);
+    dht.add_node(node, now());
+    let second = queued(&mut dht);
+    let of_a = |sent: &[Datagram]| sent.iter().find(|d| d.socket == a).cloned().unwrap();
+    assert_eq!(in_flight(&mut dht), [2, 3]);
+    dht.send_failed(&of_a(&second), now());
+    assert_eq!(in_flight(&mut dht), [1, 3]);
+    dht.send_failed(&of_a(&second), now()); // already ended
+    assert_eq!(in_flight(&mut dht), [1, 3]);
+    let first = of_a(&first).payload;
+    let t = decode(&first).unwrap();
+    let mut reply = b"d1:rd2:id20:bbbbbbbbbbbbbbbbbbbbe1:t2:".to_vec();
+    reply.extend_from_slice(t.dict_find_string_value(b"t", b""));
+    reply.extend_from_slice(b"1:y1:re");
+    dht.incoming_packet(a, node, &reply, now());
+    assert_eq!(in_flight(&mut dht), [0, 3]);
+
+    // a response to that node fails: no request of ours is in it
+    dht.incoming_packet(b, node, PING, now());
+    let response = queued(&mut dht);
+    assert_eq!(response.len(), 1);
+    dht.send_failed(&response[0], now());
+    assert_eq!(in_flight(&mut dht), [0, 3]);
 }

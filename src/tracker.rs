@@ -42,7 +42,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::announce_flags::AnnounceFlags;
-use crate::bencode::{decode_with_limits, Entry, NodeKind};
+use crate::bencode::{decode, decode_with_limits, Entry, NodeKind};
 use crate::dht_state::DhtState;
 use crate::dos_blocker::DosBlocker;
 use crate::events::{Event, OpId};
@@ -267,6 +267,17 @@ impl Transport for TrackerTransport<'_> {
         });
         true
     }
+}
+
+/// The transaction ID of the request in one of our own datagrams, `None` for
+/// a response or an error.
+fn request_transaction(payload: &[u8]) -> Option<u16> {
+    let msg = decode(payload).ok()?;
+    if msg.dict_find_string_value(b"y", b"") != b"q" {
+        return None;
+    }
+    let t = msg.dict_find_string_value(b"t", b"");
+    t.try_into().ok().map(u16::from_be_bytes)
 }
 
 /// An embedder-supplied predicate: `true` for addresses to ignore.
@@ -885,15 +896,25 @@ impl Dht {
         }
     }
 
-    /// Reports that a datagram from [`Dht::poll_transmit`] could not be sent
-    /// to `ep` for a local reason: no route, no permission, no buffers. Its
-    /// first outstanding request fails at once, as when libtorrent's
-    /// `send_packet` returns false. Unlike [`Dht::socket_error`] this is not
-    /// held against the remote node, so an outage of our own network does not
-    /// empty the routing table.
-    pub fn send_failed(&mut self, ep: SocketAddr, now: Time) {
+    /// Reports that `datagram`, taken from [`Dht::poll_transmit`], could not
+    /// be sent for a local reason: no route, no permission, no buffers. The
+    /// request it carries fails at once, as when libtorrent's `send_packet`
+    /// returns false; a response is not waited for, so nothing happens.
+    /// Unlike [`Dht::socket_error`] this is not held against the remote
+    /// node, so an outage of our own network does not empty the routing
+    /// table.
+    pub fn send_failed(&mut self, datagram: &Datagram, now: Time) {
+        let Some(tid) = request_transaction(&datagram.payload) else {
+            return;
+        };
+        // any node may have sent it: a v6 node can use a v4 node's socket
         for idx in 0..self.nodes.len() {
-            self.with_node(idx, now, |node, env| node.send_failed(env, ep));
+            let ended = self.with_node(idx, now, |node, env| {
+                node.send_failed(env, tid, datagram.to)
+            });
+            if ended == Some(true) {
+                return;
+            }
         }
     }
 

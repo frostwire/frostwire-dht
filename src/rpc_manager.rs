@@ -208,7 +208,9 @@ impl RpcManager {
         self.transactions.remove(&key)
     }
 
-    fn take_matching(&mut self, tid: u16, from: SocketAddr) -> Option<ObserverId> {
+    /// Removes request `tid` to `from` and returns its observer, whose
+    /// transaction reference passes to the caller.
+    pub(crate) fn take_matching(&mut self, tid: u16, from: SocketAddr) -> Option<ObserverId> {
         let key = self
             .transactions
             .range((tid, 0)..=(tid, u64::MAX))
