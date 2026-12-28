@@ -303,3 +303,56 @@ fn test_outgoing_datagram_carries_the_client_version_in_order() {
         assert_eq!(Entry::from_node(&node).encode(), sent);
     }
 }
+
+/// Even checks spaced less than a byte apart earn the exact elapsed budget.
+#[test]
+fn test_quota_frequent_checks_match_one_refill() {
+    for limit in [8000, i32::MAX] {
+        let mut frequent = SendQuota::new(limit, t(0));
+        frequent.charge(limit as usize);
+        let mut once = frequent.clone();
+        for i in 1..=10_000 {
+            frequent.has_quota(Time::ZERO + Duration::from_nanos(i * 2500), limit);
+        }
+        once.has_quota(t(25), limit);
+        assert_eq!(frequent.remaining(), once.remaining());
+        assert_eq!(once.remaining(), i64::from(limit) / 40);
+    }
+}
+
+/// Half a byte at each rate earns one byte, even with repeated or stale timestamps.
+#[test]
+fn test_quota_fraction_survives_rate_changes() {
+    let mut q = SendQuota::new(500, t(0));
+    q.charge(500);
+    assert!(!q.has_quota(t(1), 500));
+    assert!(!q.has_quota(t(1), 250));
+    assert!(!q.has_quota(t(0), 250));
+    assert!(!q.has_quota(t(1), 1000));
+    assert!(!q.has_quota(t(2), 250));
+    assert!(q.has_quota(t(3), 250));
+    assert_eq!(q.remaining(), 1);
+}
+
+/// The largest product below the burst window still fits with a carry.
+#[test]
+fn test_quota_max_rate_just_below_burst_window() {
+    let mut q = SendQuota::new(i32::MAX, t(0));
+    q.charge(i32::MAX as usize);
+    q.has_quota(Time::ZERO + Duration::from_nanos(1), i32::MAX);
+    assert!(q.has_quota(t(3000), i32::MAX));
+    assert_eq!(q.remaining(), i64::from(i32::MAX));
+}
+
+/// Disabled and full buckets cannot bank extra fractional credit.
+#[test]
+fn test_quota_discards_excess_fraction() {
+    let mut q = SendQuota::new(500, t(0));
+    q.has_quota(t(1), 500);
+    q.has_quota(t(1), 0);
+    assert!(!q.has_quota(t(2), 500));
+    q.has_quota(t(3001), 500);
+    q.has_quota(t(3002), 500);
+    q.charge(1500);
+    assert!(!q.has_quota(t(3003), 500));
+}

@@ -35,6 +35,9 @@ UNRELEASED
   - fix(traversal): a lookup no longer hangs for ever when a reply with many
     closer nodes pushes its own sender off the full result list.
 
+  - fix(tracker): frequent queries no longer starve the response budget by
+    discarding fractions of a byte on every quota check.
+
   - fix(tracker): upload_rate_limit holds for spaced bursts; the 3-second burst
     was refilled after 0.27 s at 8 kB/s and 0.04 s at 50 kB/s.
 

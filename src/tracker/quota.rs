@@ -46,7 +46,9 @@ const BURST_SECONDS: i64 = 3;
 pub struct SendQuota {
     /// Bytes that may still be sent; negative when in debt.
     quota: i64,
-    /// The previous call to [`SendQuota::has_quota`].
+    /// Earned billionths of a byte, independent of the current rate.
+    fraction: i64,
+    /// The latest call to [`SendQuota::has_quota`].
     last_tick: Option<Time>,
 }
 
@@ -57,6 +59,7 @@ impl SendQuota {
     pub fn new(limit: i32, now: Time) -> Self {
         Self {
             quota: i64::from(limit),
+            fraction: 0,
             last_tick: Some(now),
         }
     }
@@ -70,6 +73,7 @@ impl SendQuota {
     pub fn unstarted(limit: i32) -> Self {
         Self {
             quota: i64::from(limit),
+            fraction: 0,
             last_tick: None,
         }
     }
@@ -85,31 +89,34 @@ impl SendQuota {
     /// `upload_rate_limit` setting in bytes per second; a limit of zero or
     /// less means "send nothing" and always returns `false`.
     pub fn has_quota(&mut self, now: Time, limit: i32) -> bool {
-        let delta = now - self.last_tick.unwrap_or(now);
-        self.last_tick = Some(now);
+        let last = self.last_tick.unwrap_or(now);
+        let delta = now - last;
+        self.last_tick = Some(last.max(now));
 
         let limit = i64::from(limit);
         if limit <= 0 {
+            self.fraction = 0;
             self.quota = 0;
             return false;
         }
         let max_accrue = (BURST_SECONDS * limit).min(i64::from(i32::MAX));
 
-        // A gap of the whole burst window refills the bucket. Below it
-        // `limit * micros` is under i32::MAX * 3_000_000, which fits an i64.
-        // libtorrent also refills after `i32::MAX / limit` microseconds, to
-        // spare its 32-bit product: 0.27 s at 8 kB/s, so well-timed bursts
-        // exceed the limit many times over.
+        // Below three seconds even i32::MAX * 3_000_000_000 plus
+        // the previous fraction fits in i64.
         if delta >= Duration::from_secs(BURST_SECONDS.unsigned_abs()) {
             self.quota = max_accrue;
+            self.fraction = 0;
             return true;
         }
-        let add = limit * i64::try_from(delta.as_micros()).unwrap_or(i64::MAX) / 1_000_000;
-        if max_accrue.saturating_sub(self.quota) < add {
-            self.quota = max_accrue;
-            return true;
-        }
-        self.quota += add;
+        const SCALE: i64 = 1_000_000_000;
+        let nanos = i64::try_from(delta.as_nanos()).expect("less than three seconds");
+        let earned = limit * nanos + self.fraction;
+        self.quota = (self.quota + earned / SCALE).min(max_accrue);
+        self.fraction = if self.quota == max_accrue {
+            0
+        } else {
+            earned % SCALE
+        };
         self.quota > 0
     }
 
