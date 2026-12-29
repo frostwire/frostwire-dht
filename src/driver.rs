@@ -51,6 +51,7 @@ use crate::node_id::NodeId;
 use crate::settings::DhtSettings;
 use crate::time::{Clock, SystemClock, Time};
 use crate::tracker::{Dht, DhtBuilder, SocketErrorKind, SocketId};
+use crate::traversal::direct_request::is_request;
 use crate::types::PublicKey;
 
 /// Largest datagram the driver copies into the inbound queue.
@@ -78,6 +79,10 @@ pub enum OpError {
     /// Nothing was started; retry later.
     #[error("too many operations in flight; the request was rejected")]
     QueueFull,
+    /// The request of [`DhtHandle::direct_request`] is not a dictionary, or
+    /// its `a` is not one. Nothing was sent.
+    #[error("a request must be a dictionary, and so must its arguments")]
+    InvalidRequest,
 }
 
 type Reply<T> = oneshot::Sender<Result<T, OpError>>;
@@ -386,12 +391,16 @@ impl DhtHandle {
     }
 
     /// Sends an arbitrary request to `ep` and returns the reply dictionary,
-    /// or `None` if it timed out.
+    /// or `None` if it timed out. A request that is not a dictionary, or
+    /// whose `a` is not one, is refused with [`OpError::InvalidRequest`].
     pub async fn direct_request(
         &self,
         ep: SocketAddr,
         request: Entry,
     ) -> Result<Option<Entry>, OpError> {
+        if !is_request(&request) {
+            return Err(OpError::InvalidRequest);
+        }
         self.ask(|reply| Command::Direct { ep, request, reply })
             .await
     }

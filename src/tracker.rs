@@ -1135,8 +1135,9 @@ impl Dht {
     /// reply (or `None` after a timeout) is an [`Event::Operation`]
     /// wrapping an [`Event::DirectResponse`] whose token is the operation's
     /// id; [`Event::OperationDone`] follows (libtorrent
-    /// `dht_tracker::direct_request`). With no node of that family the
-    /// answer is `None` at once.
+    /// `dht_tracker::direct_request`). With no node of that family, or for a
+    /// request that is not a dictionary (or whose `a` is not one), the answer
+    /// is `None` at once.
     pub fn direct_request(&mut self, ep: SocketAddr, request: Entry, now: Time) -> OpId {
         let op = self.agg.new_op();
         let Some(idx) = self.node_index_for(ep) else {

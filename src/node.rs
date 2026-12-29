@@ -668,7 +668,7 @@ impl Node {
     }
 
     /// Sends an arbitrary request to `ep`; the answer, or `None` on
-    /// timeout, is an [`Event::DirectResponse`] carrying `token` (libtorrent
+    /// timeout or for a request that is not a dictionary, is an [`Event::DirectResponse`] carrying `token` (libtorrent
     /// `node::direct_request`).
     pub fn direct_request(
         &mut self,

@@ -109,6 +109,28 @@ async fn test_driver_state_and_direct_request() {
     assert_eq!(r.get("y"), Some(&Entry::from("r")));
 }
 
+/// A request that is not a dictionary, or whose arguments are not one, can't
+/// be sent: the caller gets an error and the DHT goes on. It used to panic in
+/// the DHT's task, which ended the DHT for everyone.
+#[tokio::test]
+async fn test_driver_refuses_a_malformed_direct_request() {
+    let nodes = swarm().await;
+    let ep = nodes[0].local_addrs()[0];
+    let mut bad_args = Entry::dict();
+    bad_args.set("q", "ping").set("a", "text");
+    for request in [Entry::Int(7), Entry::from("ping"), Entry::list(), bad_args] {
+        assert_eq!(
+            nodes[1].direct_request(ep, request.clone()).await,
+            Err(OpError::InvalidRequest),
+            "{request:?}"
+        );
+    }
+    let mut ping = Entry::dict();
+    ping.set("q", "ping");
+    let answer = nodes[1].direct_request(ep, ping).await;
+    assert!(matches!(answer, Ok(Some(_))), "still running: {answer:?}");
+}
+
 /// Two concurrent gets of one immutable target, and two concurrent puts of
 /// one mutable slot, each get their own answer through the handle.
 #[tokio::test]
@@ -239,7 +261,8 @@ async fn test_driver_put_queue_overflow_is_an_error() {
 // Compile the same loop with a controllable clock. Tokio's timer still runs
 // in real time, so advancing DHT time alone cannot wake the sleeping driver.
 use frostwire_dht::{
-    announce_flags, bencode, dht_state, events, ip_voter, item, node_id, settings, tracker, types,
+    announce_flags, bencode, dht_state, events, ip_voter, item, node_id, settings, tracker,
+    traversal, types,
 };
 #[path = "../src/driver.rs"]
 pub mod timed_driver;

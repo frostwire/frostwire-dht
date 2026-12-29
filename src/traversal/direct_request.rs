@@ -66,8 +66,19 @@ impl DirectTraversal {
     }
 }
 
+/// Whether `e` can be completed with `y`, `t` and our `id` and sent: it is a
+/// dictionary, and so is its `a` if it has one. An [`Entry::Undefined`] counts
+/// as an empty dictionary.
+#[must_use]
+pub fn is_request(e: &Entry) -> bool {
+    let dict = |e: &Entry| matches!(e, Entry::Dict(_) | Entry::Undefined);
+    dict(e) && e.get("a").is_none_or(dict)
+}
+
 /// `node::direct_request`: the traversal to hand to
 /// [`Traversals::spawn`](super::Traversals::spawn), which sends the request.
+/// One that is not a dictionary, or whose `a` is not one, is not sent: the
+/// answer is "nothing" at once.
 #[must_use]
 pub fn direct_request(
     ctx: &mut NodeCtx<'_>,
@@ -95,6 +106,10 @@ impl Traversal for DirectTraversal {
         let Some(e) = self.request.take() else {
             return;
         };
+        if !is_request(&e) {
+            self.invoke_cb(ctx, self.ep, None);
+            return;
+        }
         let mut o = Observer::new(
             ObserverKind::Direct,
             Some(self.algo.id()),

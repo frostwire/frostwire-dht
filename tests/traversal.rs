@@ -1419,6 +1419,33 @@ fn test_direct_dht_request_failed() {
     assert!(w.traversals.is_empty());
 }
 
+/// A request the RPC manager can't complete with `y`, `t` and `id` is not
+/// sent; the answer is "nothing", at once.
+#[test]
+fn test_malformed_direct_request_is_not_sent() {
+    let node = ep("127.0.0.1", 42434);
+    let mut bad_args = Entry::dict();
+    bad_args.set("q", "ping").set("a", Entry::Int(1));
+    for q in [Entry::Int(7), Entry::from("ping"), Entry::list(), bad_args] {
+        let mut w = World::v4();
+        w.run(|ctx, trs| {
+            let t = direct_request(ctx, node, q, 7);
+            trs.spawn(ctx, t);
+        });
+        assert!(w.sock.sent.is_empty());
+        assert_eq!(
+            w.take_events(),
+            vec![Event::DirectResponse {
+                token: 7,
+                from: node,
+                reply: None
+            }]
+        );
+        assert!(w.traversals.is_empty());
+        assert_eq!(w.rpc.num_allocated_observers(), 0);
+    }
+}
+
 /// An error response to a direct request is delivered as "no reply", like a
 /// timeout.
 #[test]

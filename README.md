@@ -62,7 +62,8 @@ result }` and it ends exactly once with `Event::OperationDone { op }` (or
 concurrent operations on one target never mix. Every queue is bounded: an
 operation that does not fit ends at once with `Event::OperationRejected`
 (`OpError::QueueFull` through `DhtHandle`, whose calls return `Result<_,
-OpError>`).
+OpError>`). `direct_request` refuses a request that is not a dictionary with
+`OpError::InvalidRequest`.
 
 `DhtHandle` also offers `announce`, `get_mutable`/`put_mutable` (BEP 44 with
 salt and compare-and-swap through the data callback), `sample_infohashes`
