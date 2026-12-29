@@ -1,6 +1,6 @@
 # Makefile
 # Sections below: build and verify, dependencies and coverage, benchmarks, soak, fuzzing.
-.PHONY: build release clean fmt fmt-check check test doc help tasks clippy publish publish-dry-run ci parity parity-check msrv deny clippy-security coverage coverage-branch coverage-open bench bench-json bench-baseline bench-compare soak fuzz-build fuzz-targets fuzz-replay fuzz fuzz-cmin verify
+.PHONY: build release clean fmt fmt-check check test doc help tasks clippy publish publish-dry-run ci parity parity-check msrv min-versions deny clippy-security coverage coverage-branch coverage-open bench bench-json bench-baseline bench-compare soak fuzz-build fuzz-targets fuzz-replay fuzz fuzz-cmin verify
 
 default: help
 CARGO_CMD=/usr/bin/env cargo
@@ -81,6 +81,9 @@ msrv: ## Type-check on the minimum supported Rust version (MSRV, default 1.88)
 deny: ## Check dependencies against deny.toml (advisories, licenses, bans, sources)
 	cargo deny --locked check
 	cargo deny --manifest-path fuzz/Cargo.toml --locked check advisories sources
+
+min-versions: ## Build with the lowest dependency versions Cargo.toml accepts and check them for advisories (needs nightly)
+	./scripts/min_versions.sh
 
 # RUSTFLAGS is cleared so CI's `-D warnings` does not turn the report lints into errors.
 clippy-security: ## Gate on unwrap/todo/dbg lints in shipped code; report panics, indexing, arithmetic

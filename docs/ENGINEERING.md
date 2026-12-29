@@ -44,6 +44,7 @@ Rules the workflows follow:
 | Regenerate parity ledger & README badge | `make parity LIBTORRENT_DIR=...` | Python 3, libtorrent `RC_2_1` checkout |
 | MSRV | `make msrv` | `rustup toolchain install 1.88` |
 | Dependency policy | `make deny` | `cargo install cargo-deny` |
+| Lowest dependency versions | `make min-versions` | nightly Rust, `cargo install cargo-deny` |
 | Coverage | `make coverage` (`make coverage-open` to view) | `cargo install cargo-llvm-cov`, `rustup component add llvm-tools-preview` |
 | Security lints | `make clippy-security` | stable Rust |
 | Fuzz build and corpus replay | `make fuzz-build fuzz-replay` | nightly, `cargo install cargo-fuzz` |
@@ -75,6 +76,11 @@ not change):
 `advisories`, `sources` and lockfile freshness without loosening `deny.toml`
 (`libfuzzer-sys` is NCSA-licensed and `fuzz/Cargo.toml` references the crate by
 path).
+
+`make min-versions` builds the library with the lowest version of every direct
+dependency that `Cargo.toml` accepts and checks those versions for advisories:
+apps that use the crate choose their own versions, so our `Cargo.lock` does not
+protect them. When it fails, raise that minimum in `Cargo.toml`.
 
 There are no advisory `ignore` entries: the dependency tree (`crc32c`,
 `curve25519-dalek`, `getrandom`, `sha1`, `sha2`, `thiserror`, and tokio behind

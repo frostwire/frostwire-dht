@@ -4,6 +4,10 @@ UNRELEASED
     are bounded; a flood or a caller faster than the DHT could fill the memory.
     With 1024 commands waiting, get_peers returns a stream that has ended.
 
+  - security(deps): needs curve25519-dalek 5.1, tokio 1.51.6 and socket2 0.6.3
+    or newer; older ones that were accepted have known problems, such as wrong
+    signature results on some AVX-512 builds (RUSTSEC-2026-0620).
+
   - fix(driver): direct_request with a request that is not a dictionary returns
     the new OpError::InvalidRequest; it panicked in the DHT's task, which ended
     the DHT for every other user of it.

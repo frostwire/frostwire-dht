@@ -27,15 +27,16 @@ default = []
 tokio-driver = ["dep:socket2", "dep:tokio"]
 
 [dependencies]
+# The versions here are the lowest that build and have no known advisory: `make min-versions` checks them.
 crc32c = "0.6"
-curve25519-dalek = "5"
+curve25519-dalek = "5.1"
 getrandom = "0.4"
 sha1 = "0.11"
 sha2 = "0.11"
 # IPV6_V6ONLY, which must be set before bind and which std and tokio do not offer. Tokio depends on it too.
-socket2 = { version = "0.6", optional = true }
+socket2 = { version = "0.6.3", optional = true }
 thiserror = "2"
-tokio = { version = "1", features = ["net", "time", "rt", "sync", "macros"], optional = true }
+tokio = { version = "1.51.6", features = ["net", "time", "rt", "sync", "macros"], optional = true }
 
 [dev-dependencies]
 # Differential tests only: the production code uses curve25519-dalek directly so it can match libtorrent's

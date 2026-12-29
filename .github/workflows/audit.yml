@@ -28,3 +28,14 @@ jobs:
         with:
           tool: cargo-deny@0.20.2
       - run: make deny
+
+  min-versions:
+    # Apps choose versions from Cargo.toml, not from our Cargo.lock.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable nightly --profile minimal
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2
+      - run: make min-versions
