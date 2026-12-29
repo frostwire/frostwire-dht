@@ -76,7 +76,7 @@ pub enum NodesCallback {
 /// The state `find_data` adds to the base algorithm.
 #[derive(Debug, Default)]
 pub struct FindDataCore {
-    write_tokens: BTreeMap<NodeId, Vec<u8>>,
+    write_tokens: BTreeMap<SocketAddr, Vec<u8>>,
     done: bool,
     /// What to do on completion. Public so a lookup that hands its job to a
     /// successor (the obfuscated `get_peers`) can take it.
@@ -94,9 +94,10 @@ impl FindDataCore {
         }
     }
 
-    /// Remembers the token node `id` gave (libtorrent `got_write_token`).
-    pub fn got_write_token(&mut self, id: NodeId, token: Vec<u8>) {
-        self.write_tokens.insert(id, token);
+    /// Records a write token for the endpoint that issued it. Different
+    /// endpoints can claim the same node ID.
+    pub fn got_write_token(&mut self, target: SocketAddr, token: Vec<u8>) {
+        self.write_tokens.insert(target, token);
     }
 
     /// `true` once `find_data::done` ran; lookups that send requests stop
@@ -138,7 +139,7 @@ fn collect_results<T: HasFindData + ?Sized>(t: &T, ctx: &NodeCtx<'_>) -> Vec<Nod
         .filter_map(|oid| ctx.rpc.observers.get(*oid))
         .filter(|o| o.flags.contains(ObserverFlags::ALIVE))
         .filter_map(|o| {
-            let token = t.fd().write_tokens.get(&o.id)?;
+            let token = t.fd().write_tokens.get(&o.target)?;
             Some(NodeToken {
                 id: o.id,
                 ep: o.target,
@@ -206,16 +207,16 @@ pub fn observer_reply<T: HasFindData + ?Sized>(
         observer_timeout(t, ctx, oid);
         return;
     };
-    let Some(id) = r
-        .dict_find_string(b"id")
+    if r.dict_find_string(b"id")
         .and_then(|n| NodeId::from_slice(n.string_value()))
-    else {
+        .is_none()
+    {
         observer_timeout(t, ctx, oid);
         return;
-    };
-    if let Some(token) = r.dict_find_string(b"token") {
+    }
+    if let (Some(token), Some(o)) = (r.dict_find_string(b"token"), ctx.rpc.observers.get(oid)) {
         t.fd_mut()
-            .got_write_token(id, token.string_value().to_vec());
+            .got_write_token(o.target, token.string_value().to_vec());
     }
     traversal_observer_reply(t, ctx, oid, msg);
     observer_done(t, ctx, oid);

@@ -20,7 +20,7 @@ use frostwire_dht::node_id::{distance, IdSecret, NodeId};
 use frostwire_dht::rng::TestRng;
 use frostwire_dht::rpc_manager::RpcManager;
 use frostwire_dht::settings::DhtSettings;
-use frostwire_dht::testing::{build_response, Encoded, MockSocket, MsgArgs};
+use frostwire_dht::testing::{build_response, ep, Encoded, MockSocket, MsgArgs};
 use frostwire_dht::time::Time;
 use frostwire_dht::traversal::Traversals;
 use frostwire_dht::Sha1Hash;
@@ -223,4 +223,58 @@ impl World {
     pub fn take_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
     }
+}
+
+/// IDs differ in the first byte so their distance order is predictable.
+pub fn node_id(n: u8) -> NodeId {
+    let mut b = [0u8; 20];
+    b[0] = n;
+    Sha1Hash(b)
+}
+
+/// A world seeded with the requested number of distinct nodes.
+pub fn lookup_world(nodes: u8) -> (World, Vec<(NodeId, SocketAddr)>) {
+    let mut w = World::v4();
+    let mut v = Vec::new();
+    for i in 1..=nodes {
+        let n = (node_id(i), ep(&format!("{}.{}.0.1", 20 + i, i), 6881));
+        w.table.add_node(n.0, n.1);
+        v.push(n);
+    }
+    (w, v)
+}
+
+/// Both endpoints claim the first ID. Each write needs its destination's own token.
+pub fn check_write_tokens(w: &mut World, query: &str, second: Option<&[u8]>) {
+    let (id, first) = w.table.nodes[0];
+    let other = w.table.nodes[1].1;
+    let replies = [(first, Some(&b"tk"[..])), (other, second)];
+    for (addr, token) in replies {
+        let request = w.take_packet(addr).expect("lookup request");
+        let args = MsgArgs::new().nid(&id);
+        let args = match token {
+            Some(t) => args.token(t),
+            None => args,
+        };
+        w.respond(&request, addr, &args);
+    }
+    for (addr, token) in replies {
+        if let Some(expected) = token {
+            let write = w.take_packet(addr).expect("follow-up write");
+            assert_eq!(
+                write.get("q").and_then(Entry::as_bytes),
+                Some(query.as_bytes())
+            );
+            let args = write.get("a").unwrap();
+            assert_eq!(
+                args.get("token").and_then(Entry::as_bytes),
+                Some(expected),
+                "wrong token for {addr}"
+            );
+        }
+    }
+    assert!(
+        w.sock.sent.is_empty(),
+        "unexpected write to a node without a token"
+    );
 }

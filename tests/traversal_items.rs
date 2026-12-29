@@ -508,6 +508,27 @@ fn test_immutable_put() {
     }
 }
 
+fn put_with_shared_id(second: Option<&[u8]>) {
+    let (mut w, _) = common::lookup_world(2);
+    let value = Entry::from("Hello world");
+    let target = immutable_item_target_id(&value.encode());
+    w.run(|ctx, trs| {
+        let t = put_immutable(ctx, target, value);
+        trs.spawn(ctx, t);
+    });
+    common::check_write_tokens(&mut w, "put", second);
+}
+
+#[test]
+fn test_put_shared_id_keeps_each_token() {
+    put_with_shared_id(Some(b"bad"));
+}
+
+#[test]
+fn test_put_shared_id_skips_tokenless_node() {
+    put_with_shared_id(None);
+}
+
 fn run_mutable_put(loop_n: usize) {
     let mut w = World::v4();
     w.settings.search_branching = 8;

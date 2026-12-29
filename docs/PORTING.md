@@ -583,6 +583,7 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 | 4 | `get_peers_observer::reply` | peers in a response that arrives after the lookup finished are still reported | kept (useful), documented | `test_late_response_still_reports_peers` |
 | 5 | `src/kademlia/traversal_algorithm.cpp` (`add_entry` trimming to 100 results, `observer::done`) | a reply whose nodes push its own sender off the result list marks that request done and gives its slot back; `done` then returns early, and if it was the last request in flight the lookup never continues or ends | **fixed**: `observer_done` continues the lookup when nothing is in flight | `tracker_surface::test_lookup_ends_when_a_reply_evicts_its_own_sender` |
 | 6 | `src/kademlia/traversal_algorithm.cpp` (`add_router_entries`) | a router that is also a seed is listed twice, under two placeholder IDs, so with fewer than three candidates it is asked twice | kept on purpose: in a small network it is the second answer that names the other nodes. Asking once left three nodes that joined through one router without each other for good (8 of 8 runs, 25 s) | `driver::test_driver_state_and_direct_request` |
+| 7 | `src/kademlia/find_data.cpp` (`got_write_token`) | nodes claiming the same ID share the last token stored for it | **fixed**: match announce and put tokens by endpoint | `test_announce_shared_id_keeps_each_token`, `test_put_shared_id_skips_tokenless_node` |
 
 
 ## libtorrent divergences and quirks found by WP4 (node, tracker)

@@ -27,7 +27,7 @@ use frostwire_dht::traversal::sample_infohashes::sample_infohashes;
 use frostwire_dht::traversal::Traversal;
 use frostwire_dht::Sha1Hash;
 
-use common::World;
+use common::{lookup_world, node_id, World};
 
 fn targets(t: &Plain, ctx: &NodeCtx<'_>) -> Vec<SocketAddr> {
     t.algo()
@@ -609,25 +609,6 @@ fn test_get_peers_v6() {
     run_get_peers(rand_v6, Protocol::V6);
 }
 
-fn node_id(n: u8) -> NodeId {
-    // IDs that differ in the first byte, so their order against any target
-    // is predictable
-    let mut b = [0u8; 20];
-    b[0] = n;
-    Sha1Hash(b)
-}
-
-fn lookup_world(nodes: u8) -> (World, Vec<(NodeId, SocketAddr)>) {
-    let mut w = World::v4();
-    let mut v = Vec::new();
-    for i in 1..=nodes {
-        let n = (node_id(i), ep(&format!("{}.{}.0.1", 20 + i, i), 6881));
-        w.table.add_node(n.0, n.1);
-        v.push(n);
-    }
-    (w, v)
-}
-
 fn start_get_peers(w: &mut World, target: NodeId, flags: AnnounceFlags) {
     w.run(|ctx, trs| {
         let t = frostwire_dht::traversal::get_peers::get_peers(ctx, target, flags);
@@ -923,6 +904,25 @@ fn test_announce_only_to_nodes_that_gave_a_token() {
     assert_eq!(args_of(p, "seed"), Some(&Entry::Int(1)));
     assert_eq!(args_of(p, "implied_port"), Some(&Entry::Int(1)));
     assert_eq!(args_of(p, "port"), Some(&Entry::Int(6881)));
+}
+
+fn announce_with_shared_id(second: Option<&[u8]>) {
+    let (mut w, _) = lookup_world(2);
+    w.run(|ctx, trs| {
+        let t = announce(ctx, node_id(0), 6881, AnnounceFlags::EMPTY);
+        trs.spawn(ctx, t);
+    });
+    common::check_write_tokens(&mut w, "announce_peer", second);
+}
+
+#[test]
+fn test_announce_shared_id_keeps_each_token() {
+    announce_with_shared_id(Some(b"bad"));
+}
+
+#[test]
+fn test_announce_shared_id_skips_tokenless_node() {
+    announce_with_shared_id(None);
 }
 
 /// The announce_peer requests are not part of the lookup: it is dropped

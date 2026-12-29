@@ -1,5 +1,10 @@
 UNRELEASED
 
+  - security(traversal): announces and puts now go only to endpoints that
+    supplied a token and use each endpoint's own token, even when two nodes
+    claim the same ID. Breaking change for the next release (0.3.0):
+    FindDataCore::got_write_token now takes a SocketAddr instead of a NodeId.
+
   - fix(driver): the queues of received datagrams (256) and of commands (1024)
     are bounded; a flood or a caller faster than the DHT could fill the memory.
     With 1024 commands waiting, get_peers returns a stream that has ended.
