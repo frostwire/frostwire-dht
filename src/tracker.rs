@@ -954,9 +954,10 @@ impl Dht {
     pub fn bootstrap(&mut self, seeds: &[SocketAddr], now: Time) -> OpId {
         let op = self.agg.new_op();
         let n = self.nodes.len();
-        self.agg
+        let admitted = self
+            .agg
             .start_task(op, n, TaskKind::Plain, &mut self.events);
-        for idx in 0..n {
+        for idx in (0..n).filter(|_| admitted) {
             self.with_node(idx, now, |node, env| {
                 node.bootstrap(env, seeds, true, Some(op.0));
             });

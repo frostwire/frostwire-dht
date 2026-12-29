@@ -899,6 +899,31 @@ fn test_sim_dht_sample_and_target_queues_are_bounded() {
     assert_eq!(rejected(&lookups), 5);
 }
 
+/// A bootstrap beyond the limit is rejected, and nothing of it runs.
+#[test]
+fn test_sim_dht_rejected_bootstrap_starts_nothing() {
+    use frostwire_dht::tracker::ops::MAX_OPERATIONS_IN_FLIGHT;
+    let (mut dht, now) = stalled_dht();
+    let mut ping = Entry::dict();
+    ping.set("q", "ping");
+    for _ in 0..MAX_OPERATIONS_IN_FLIGHT {
+        dht.direct_request(ep("40.1.1.1", 1), ping.clone(), now);
+    }
+    while dht.poll_transmit().is_some() {}
+    dht.drain_events();
+    let lookups = |dht: &mut Dht| -> usize {
+        let status = dht.status(now);
+        status.iter().map(|(_, s)| s.requests.len()).sum()
+    };
+    let before = lookups(&mut dht);
+
+    let op = dht.bootstrap(&[ep("40.1.1.1", 1)], now);
+
+    assert_eq!(lookups(&mut dht), before, "no lookup starts");
+    assert!(dht.poll_transmit().is_none(), "nothing is sent");
+    assert_eq!(endings(&dht.drain_events(), &[op]), (0, 1, 0));
+}
+
 /// The overall limit on operations in flight.
 #[test]
 fn test_sim_dht_total_operations_are_bounded() {

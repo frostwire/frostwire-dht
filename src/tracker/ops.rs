@@ -206,6 +206,7 @@ impl Aggregator {
 
     /// Registers an immutable get; returns `true` when the caller must run
     /// it on the nodes (it did not join a running one).
+    #[must_use]
     pub fn start_immutable_get(
         &mut self,
         op: OpId,
@@ -246,6 +247,7 @@ impl Aggregator {
     }
 
     /// Registers a mutable get; `true` when the caller must run it.
+    #[must_use]
     pub fn start_mutable_get(
         &mut self,
         op: OpId,
@@ -369,6 +371,7 @@ impl Aggregator {
     /// Registers a task running on `running` nodes. With none it is done at
     /// once; if a bound is hit it is rejected. Returns `true` when the task
     /// was registered and the caller should start it.
+    #[must_use]
     pub fn start_task(
         &mut self,
         op: OpId,
