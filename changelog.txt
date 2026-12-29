@@ -4,6 +4,8 @@ UNRELEASED
     are bounded; a flood or a caller faster than the DHT could fill the memory.
     With 1024 commands waiting, get_peers returns a stream that has ended.
 
+  - fix(driver): packets over 2048 bytes are dropped without stalling the reader on Windows.
+
   - fix(driver): an IPv6 socket carries IPv6 only, so 0.0.0.0 and [::] can share
     a port; binding both failed, and [::] alone gave an IPv6 node IPv4 traffic.
     Whoever bound [::] to serve both families must now bind 0.0.0.0 too.

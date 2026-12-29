@@ -438,6 +438,70 @@ async fn test_driver_wildcards_of_both_families_share_a_port() {
     }
 }
 
+/// The reader must drain an oversized datagram without starting a backoff.
+/// A runtime without timers makes any attempt to sleep panic, even on Windows
+/// where a short receive buffer would have turned the packet into an error.
+#[test]
+fn test_driver_oversized_datagram_needs_no_timer() {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let sock = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+            let addr = sock.local_addr().unwrap();
+            sock.send_to(&[0; 3000], addr).await.unwrap();
+            sock.readable().await.unwrap();
+
+            // Poll until the reader needs another packet. Neither the queue
+            // nor the socket should still contain the oversized one.
+            let (tx, rx) = tokio::sync::mpsc::channel(1);
+            let reader = timed_driver::reader(tracker::SocketId(0), Arc::clone(&sock), tx);
+            tokio::select! {
+                biased;
+                () = reader => panic!("reader stopped"),
+                () = std::future::ready(()) => {}
+            }
+            assert!(rx.is_empty());
+            let err = sock.try_recv_from(&mut [0; 3000]).unwrap_err();
+            assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock);
+        });
+}
+
+/// An oversized datagram must be discarded even if its first 2048 bytes
+/// form a valid ping. The following ping at the limit must get the first reply.
+#[tokio::test]
+async fn test_driver_drops_oversized_datagrams_before_the_next_ping() {
+    let n = node().await;
+    let probe = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    probe.connect(n.local_addrs()[0]).await.unwrap();
+
+    let mut args = Entry::dict();
+    args.set("id", [b'a'; 20]);
+    let mut ping = Entry::dict();
+    ping.set("a", args)
+        .set("q", "ping")
+        .set("t", "aa")
+        .set("y", "q");
+    // The padding field adds "1:p" and a four-digit length plus a colon.
+    ping.set("p", vec![0; 2048 - ping.encode().len() - 8]);
+    let mut oversized = ping.encode();
+    assert_eq!(oversized.len(), 2048);
+    oversized.push(b'e');
+    probe.send(&oversized).await.unwrap();
+
+    ping.set("t", "bb");
+    probe.send(&ping.encode()).await.unwrap();
+    let mut buf = [0; 2048];
+    let len = tokio::time::timeout(Duration::from_secs(10), probe.recv(&mut buf))
+        .await
+        .expect("the ping at the limit gets a reply")
+        .unwrap();
+    let reply = bencode::decode(&buf[..len]).unwrap();
+    assert_eq!(reply.dict_find_string_value(b"y", b""), b"r");
+    assert_eq!(reply.dict_find_string_value(b"t", b""), b"bb");
+}
+
 /// A node on the IPv6 wildcard answers IPv6 and never hears IPv4.
 #[tokio::test]
 async fn test_driver_ipv6_socket_is_ipv6_only() {

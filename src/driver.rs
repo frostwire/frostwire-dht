@@ -53,9 +53,8 @@ use crate::time::{Clock, SystemClock, Time};
 use crate::tracker::{Dht, DhtBuilder, SocketErrorKind, SocketId};
 use crate::types::PublicKey;
 
-/// Largest datagram the driver reads. DHT messages are far smaller;
-/// libtorrent reads 1300 bytes.
-const RECV_BUFFER: usize = 2048;
+/// Largest datagram the driver copies into the inbound queue.
+const MAX_DHT_DATAGRAM: usize = 2048;
 
 /// The most datagrams read but not yet handled, over all sockets. When the
 /// task falls behind, the readers stop and the kernel drops the excess.
@@ -643,7 +642,7 @@ fn deliver_events(
 const IDLE: Duration = Duration::from_secs(3600);
 
 /// A datagram read by a socket's reader task.
-struct Inbound {
+pub(super) struct Inbound {
     socket: SocketId,
     from: SocketAddr,
     data: Vec<u8>,
@@ -652,10 +651,14 @@ struct Inbound {
 /// Reads one socket forever, handing datagrams to the main loop. Read
 /// errors (some platforms report ICMP unreachables this way, without the
 /// peer) do not stop the reader; a closed channel does.
-async fn reader(id: SocketId, sock: Arc<UdpSocket>, tx: mpsc::Sender<Inbound>) {
-    let mut buf = vec![0u8; RECV_BUFFER];
+pub(super) async fn reader(id: SocketId, sock: Arc<UdpSocket>, tx: mpsc::Sender<Inbound>) {
+    // Receive a whole UDP datagram before checking its size. A short buffer
+    // truncates it on Unix and reports WSAEMSGSIZE on Windows, which would
+    // trigger the backoff for socket failures.
+    let mut buf = vec![0u8; u16::MAX as usize];
     loop {
         match sock.recv_from(&mut buf).await {
+            Ok((n, _)) if n > MAX_DHT_DATAGRAM => continue,
             Ok((n, from)) => {
                 let data = buf[..n].to_vec();
                 if tx

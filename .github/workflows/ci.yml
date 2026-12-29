@@ -1,11 +1,10 @@
 name: ci
 
 # The gates every change passes: formatting, type check, lints, tests, docs,
-# the MSRV, coverage and the fuzz corpus replay. Each step is one Makefile
-# target, so `make <target>` reproduces it locally; docs/ENGINEERING.md lists
-# them with their thresholds. Dependency policy is audit.yml, benchmarks are
-# bench.yml, longer fuzzing is fuzz.yml, the weekly review is security.yml and
-# the soak test is soak.yml.
+# the MSRV, coverage and the fuzz corpus replay. Windows runs Cargo directly.
+# docs/ENGINEERING.md lists the Makefile targets, commands and thresholds.
+# Dependency policy is audit.yml, benchmarks are bench.yml, longer fuzzing is
+# fuzz.yml, the weekly review is security.yml and the soak test is soak.yml.
 on:
   push:
     branches: [master]
@@ -25,8 +24,6 @@ concurrency:
 
 jobs:
   verify:
-    # frostwire_dht is portable Rust with no platform-specific code; Linux and
-    # macOS are the platforms CI covers.
     # macOS uses the Intel image: hosted arm64 Mac runners are
     # capacity-constrained, and a job waiting for one is cancelled after 15
     # minutes without running.
@@ -47,6 +44,15 @@ jobs:
       - run: make test
       - run: make doc
       - run: make parity-check
+
+  windows:
+    # Exercise the UDP driver with Winsock's receive and dual-stack behavior.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release --all-features --locked
 
   msrv:
     # Guards the rust-version claim in Cargo.toml.

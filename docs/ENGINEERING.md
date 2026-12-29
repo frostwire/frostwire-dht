@@ -21,7 +21,8 @@ Rules the workflows follow:
 
 - **A step is a `make` target.** `make fmt-check`, `make coverage`, `make deny`
   do the same thing on your laptop and on the runner. If you change what a job
-  does, you change the `Makefile` or a script, not YAML.
+  does, you change the `Makefile` or a script. The Windows job runs the Cargo
+  command from `make test` directly so it can run without Make.
 - **Actions are pinned by major version** (`actions/checkout@v7`,
   `taiki-e/install-action@v2`) and tools by exact version (`cargo-deny@0.20.2`,
   `cargo-fuzz 0.13.2`). Dependabot opens a pull request when a newer action
@@ -39,6 +40,7 @@ Rules the workflows follow:
 | Job | Command | Needs |
 |---|---|---|
 | Format, check, clippy, tests, docs, parity | `make ci` (or one of `make fmt-check`, `check`, `clippy`, `test`, `doc`, `parity-check`) | stable Rust, Python 3 |
+| Windows tests (including the UDP driver) | `cargo test --release --all-features --locked` | stable Rust on Windows |
 | Regenerate parity ledger & README badge | `make parity LIBTORRENT_DIR=...` | Python 3, libtorrent `RC_2_1` checkout |
 | MSRV | `make msrv` | `rustup toolchain install 1.88` |
 | Dependency policy | `make deny` | `cargo install cargo-deny` |
