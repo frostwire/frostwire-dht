@@ -445,6 +445,30 @@ fn test_routing_table_for_each() {
     assert_eq!(v.len(), 8);
 }
 
+/// TEST_CASE `routing_table_ignores_port_zero`: a node nobody can contact
+/// gets no place in the table, and its address stays free for a real one.
+#[test]
+fn test_routing_table_ignores_port_zero() {
+    let mut g = EpGen::new(16);
+    let mut s = test_settings();
+    s.prefer_verified_node_ids = false;
+    let own = to_hash("1234876923549721020394873245098347598635");
+    let mut tbl = v4_table(own, 8, &s);
+    let seen = to_hash("1111111111111111111111111111111111111111");
+    let heard = to_hash("2222222222222222222222222222222222222222");
+
+    let mut addr = g.ep();
+    addr.set_port(0);
+    assert!(!tbl.node_seen(seen, addr, 20, now()));
+    tbl.heard_about(heard, addr, now());
+    assert_eq!((tbl.size().0, tbl.size().1), (0, 0));
+
+    addr.set_port(6881);
+    assert!(tbl.node_seen(seen, addr, 20, now()));
+    assert_eq!((tbl.size().0, tbl.size().1), (1, 0));
+    tbl.check_invariants().unwrap();
+}
+
 // ---------------------------------------------------------------------
 // TEST_CASE dht_verify_node_address
 // ---------------------------------------------------------------------

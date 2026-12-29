@@ -169,11 +169,11 @@ impl<'a> NodeCtx<'a> {
         self
     }
 
-    /// `true` if `addr` is blocked by the IP filter (libtorrent
-    /// `traversal_algorithm::filtered`).
+    /// `true` if `addr` has port 0, where nobody can be contacted, or is
+    /// blocked by the IP filter (libtorrent `traversal_algorithm::filtered`).
     #[must_use]
     pub fn filtered(&self, addr: SocketAddr) -> bool {
-        self.ip_filter.is_some_and(|blocked| blocked(addr.ip()))
+        addr.port() == 0 || self.ip_filter.is_some_and(|blocked| blocked(addr.ip()))
     }
 
     /// `true` if `addr` belongs to this node's address family (libtorrent

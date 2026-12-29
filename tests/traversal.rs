@@ -17,7 +17,9 @@ use frostwire_dht::node_id::{compare_ref, NodeId};
 use frostwire_dht::observer::{ObserverFlags, ObserverId};
 use frostwire_dht::rng::Rng;
 use frostwire_dht::testing::{ep, rand_v4, rand_v6, to_hash, Encoded, MsgArgs};
-use frostwire_dht::traversal::algorithm::{add_entry, base_done, set_id, Plain, MAX_RESULTS};
+use frostwire_dht::traversal::algorithm::{
+    add_entry, base_done, set_id, traverse, Plain, MAX_RESULTS,
+};
 use frostwire_dht::traversal::direct_request::direct_request;
 use frostwire_dht::traversal::get_peers::announce;
 use frostwire_dht::traversal::refresh::bootstrap;
@@ -123,6 +125,30 @@ fn test_add_entry_keeps_results_sorted_by_distance() {
             );
         }
         base_done(&mut algo, ctx);
+    });
+}
+
+/// TEST_CASE `traversal_ignores_port_zero`: nodes that cannot be contacted
+/// take no place in a lookup, whether another node named them or they are
+/// bootstrap seeds.
+#[test]
+fn test_traversal_ignores_port_zero() {
+    let mut w = World::v4();
+    let target = to_hash("1111111111111111111111111111111111111111");
+    w.run(|ctx, _| {
+        assert!(ctx.filtered(ep("10.0.0.1", 0)));
+        assert!(!ctx.filtered(ep("10.0.0.1", 6881)));
+
+        let mut algo = Plain::new(ctx, target);
+        traverse(&mut algo, ctx, node_id(1), ep("10.0.0.1", 0));
+        assert!(targets(&algo, ctx).is_empty());
+        traverse(&mut algo, ctx, node_id(2), ep("10.0.0.2", 6881));
+        assert_eq!(targets(&algo, ctx), [ep("10.0.0.2", 6881)]);
+        base_done(&mut algo, ctx);
+
+        let mut lookup = bootstrap(ctx, &[ep("10.0.0.3", 0)], false);
+        assert!(lookup.algo().results().is_empty());
+        base_done(&mut *lookup, ctx);
     });
 }
 

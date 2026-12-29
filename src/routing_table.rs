@@ -1249,7 +1249,9 @@ impl RoutingTable {
     /// promoted with its stored fields.
     fn add_node_impl(&mut self, mut e: NodeEntry, now: Time) -> AddNodeStatus {
         use AddNodeStatus::{FailedToAdd, NodeAdded};
+        // a node on port 0 cannot be contacted
         if !self.native_endpoint(&e.endpoint)
+            || e.endpoint.port() == 0
             || self.ip_filter.as_ref().is_some_and(|f| f(e.addr()))
             || self.router_nodes.contains(&e.endpoint)
         {

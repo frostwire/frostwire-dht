@@ -602,6 +602,12 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 | 10 | `src/kademlia/dht_storage.cpp` (`aux::time_now()` in `announce_peer`, `put_*`, `refresh_infohashes_sample`) | the storage and the tracker read one global clock | there is none: the tracker hands the storage its caller's `now` through `DhtStorage::set_time` (no-op by default) before a node uses it. `DefaultStorage::with_system` follows it; `DefaultStorage::new` keeps reading its own clock | `tracker_surface::test_stored_peer_expires_on_the_callers_time`, `test_stored_item_expires_on_the_callers_time`, `test_sample_cache_refreshes_on_the_callers_time`, `storage::test_set_time_does_not_override_an_explicit_clock` |
 | 11 | `src/udp_socket.cpp` `open`, `src/session_impl.cpp` `setup_listener` | an error setting `v6_only` on an IPv6 socket is ignored, which can leave a dual-stack socket | the driver's IPv6 sockets are always IPv6-only too, but the error fails `DhtHandle::bind` | `driver::test_driver_ipv6_socket_is_ipv6_only`, `driver::test_driver_wildcards_of_both_families_share_a_port` |
 
+### Taken from libtorrent after the synced commit
+
+| libtorrent | what | tests |
+|---|---|---|
+| `385095c5c` (#9498) | nodes that claim port 0 get no place in the routing table or in a lookup | `test_routing_table_ignores_port_zero`, `test_traversal_ignores_port_zero` |
+
 ### Voting on the external address
 
 libtorrent's session votes on the address remote nodes report (`src/ip_voter.cpp`) and calls
