@@ -48,6 +48,20 @@ async fn swarm() -> Vec<DhtHandle> {
     all
 }
 
+/// Rejecting an oversized value leaves the driver ready for the next put.
+#[tokio::test]
+async fn test_driver_refuses_an_oversized_immutable_put() {
+    let nodes = swarm().await;
+    let oversized = Entry::from(vec![0; 997]);
+    assert_eq!(oversized.encode().len(), 1001);
+    assert_eq!(
+        nodes[1].put_immutable(oversized).await,
+        Err(OpError::ItemTooLarge)
+    );
+    let (_, acks) = nodes[1].put_immutable(Entry::from("ok")).await.unwrap();
+    assert!(acks > 0);
+}
+
 /// An immutable item put through one node can be fetched through another.
 #[tokio::test]
 async fn test_driver_immutable_roundtrip() {

@@ -30,7 +30,7 @@ use std::net::SocketAddr;
 use crate::bencode::{Entry, Node};
 use crate::ctx::NodeCtx;
 use crate::events::Event;
-use crate::item::{item_target_id, Item};
+use crate::item::{check_item_size, item_target_id, Item};
 use crate::node_id::NodeId;
 use crate::observer::{Observer, ObserverId, ObserverKind};
 use crate::types::PublicKey;
@@ -77,7 +77,11 @@ impl PutData {
 
     /// Sets the nodes to write to, with the token each gave (libtorrent
     /// `set_targets`): they become the result list as given, unsorted.
+    /// An oversized item gets no targets and finishes with zero responses.
     pub fn set_targets(&mut self, ctx: &mut NodeCtx<'_>, targets: &[NodeToken]) {
+        if check_item_size(&self.data.value().encode(), self.data.salt()).is_err() {
+            return;
+        }
         for t in targets {
             let o = Observer::new(
                 ObserverKind::Put {

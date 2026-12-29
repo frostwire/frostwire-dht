@@ -44,11 +44,7 @@ use crate::storage::DhtStorage;
 use crate::time::Time;
 use crate::types::{PublicKey, SequenceNumber, Signature};
 
-/// The largest `v` (value) a `put` may carry, in bencoded bytes (BEP 44).
-pub const MAX_ITEM_SIZE: usize = 1000;
-
-/// The longest `salt` a mutable `put` may carry (BEP 44).
-pub const MAX_SALT_SIZE: usize = 64;
+pub use crate::item::{MAX_SALT_SIZE, MAX_VALUE_SIZE as MAX_ITEM_SIZE};
 
 /// A user hook that may take over the answer to a query (libtorrent
 /// `dht_observer::on_dht_request`). It receives the query name, the request

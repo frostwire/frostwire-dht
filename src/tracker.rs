@@ -1063,6 +1063,8 @@ impl Dht {
     /// acknowledging nodes and the target in it) follows for the returned
     /// operation (libtorrent `dht_tracker::put_item(entry, ..)`). Puts of
     /// the same target run one at a time in the order started.
+    /// If the bencoded value exceeds 1000 bytes, the lookup still runs,
+    /// but no `put` is sent and [`Event::PutDone`] reports zero responses.
     pub fn put_immutable_item(&mut self, data: Entry, now: Time) -> OpId {
         let op = self.agg.new_op();
         let target = immutable_item_target_id(&data.encode());

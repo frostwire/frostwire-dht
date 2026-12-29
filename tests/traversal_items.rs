@@ -609,6 +609,60 @@ fn test_mutable_put() {
     }
 }
 
+/// BEP 44 limits apply to the encoded value and the salt left by the callback.
+#[test]
+fn test_put_sends_no_oversized_item() {
+    let (pk, _) = test_keypair();
+    for (encoded_len, salt_len, send) in [
+        (1001, None, false),
+        (1001, Some(0), false),
+        (1000, Some(65), false),
+        (1000, None, true),
+        (1000, Some(64), true),
+    ] {
+        let mut w = World::v4();
+        let id = items(&mut w)[0].target;
+        let addr = ep("1.1.1.1", 1231);
+        w.table.add_node(id, addr);
+        let value = Entry::from(vec![0; encoded_len - 4]);
+        assert_eq!(value.encode().len(), encoded_len);
+        let salt = vec![0; salt_len.unwrap_or_default()];
+        let target = if salt_len.is_some() {
+            item_target_id(&salt, &pk)
+        } else {
+            immutable_item_target_id(&value.encode())
+        };
+        w.run(|ctx, trs| {
+            let t = if salt_len.is_some() {
+                let item = Item::from_signed_entry(
+                    value,
+                    &salt,
+                    SequenceNumber(1),
+                    &pk,
+                    &Default::default(),
+                );
+                put_mutable(ctx, pk, &salt, Box::new(move |i| *i = item.clone()))
+            } else {
+                put_immutable(ctx, target, value)
+            };
+            trs.spawn(ctx, t);
+        });
+        let get = w.take_packet(addr).unwrap();
+        assert_get_request(&get, &target);
+        w.respond(&get, addr, &MsgArgs::new().token(b"tk").nid(&id));
+        if send {
+            let put = w.take_packet(addr).expect("a put at the limit");
+            assert_eq!(put.get("q").and_then(Entry::as_bytes), Some(&b"put"[..]));
+        } else {
+            assert!(w.sock.sent.is_empty(), "sent an oversized put");
+            assert!(w.take_events().iter().any(|e| matches!(e,
+                Event::PutDone { target: t, responses: 0, .. } if *t == target
+            )));
+            assert!(w.traversals.is_empty());
+        }
+    }
+}
+
 /// A salt is sent as `salt` only when there is one.
 #[test]
 fn test_mutable_put_sends_the_salt() {

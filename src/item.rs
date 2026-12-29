@@ -69,6 +69,17 @@ pub enum ItemError {
     BadSignature,
 }
 
+/// Checks the BEP 44 limits before signing or sending an item.
+pub(crate) fn check_item_size(encoded: &[u8], salt: &[u8]) -> Result<(), ItemError> {
+    if encoded.len() > MAX_VALUE_SIZE {
+        return Err(ItemError::ValueTooLarge { len: encoded.len() });
+    }
+    if salt.len() > MAX_SALT_SIZE {
+        return Err(ItemError::SaltTooLarge { len: salt.len() });
+    }
+    Ok(())
+}
+
 /// The target (DHT key) of an immutable item: the SHA-1 of its bencoded
 /// value (libtorrent `item_target_id(span v)`).
 ///
@@ -309,12 +320,7 @@ impl Item {
         sk: &SecretKey,
     ) -> Result<Self, ItemError> {
         let encoded = v.encode();
-        if encoded.len() > MAX_VALUE_SIZE {
-            return Err(ItemError::ValueTooLarge { len: encoded.len() });
-        }
-        if salt.len() > MAX_SALT_SIZE {
-            return Err(ItemError::SaltTooLarge { len: salt.len() });
-        }
+        check_item_size(&encoded, salt)?;
         let sig = sign_mutable_item(&encoded, salt, seq, pk, sk);
         Ok(Self::from_signed_entry(v, salt, seq, pk, &sig))
     }

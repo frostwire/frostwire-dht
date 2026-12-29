@@ -607,6 +607,7 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 | libtorrent | what | tests |
 |---|---|---|
 | `385095c5c` (#9498) | nodes that claim port 0 get no place in the routing table or in a lookup | `test_routing_table_ignores_port_zero`, `test_traversal_ignores_port_zero` |
+| `0e54f4133` (#9410) | skip puts when the bencoded value exceeds 1000 bytes or the salt exceeds 64 bytes | `test_put_sends_no_oversized_item`, `test_driver_refuses_an_oversized_immutable_put` |
 
 ### Voting on the external address
 

@@ -46,7 +46,7 @@ use crate::bencode::Entry;
 use crate::dht_state::DhtState;
 use crate::events::{Event, OpId};
 use crate::ip_voter::ExternalAddressVoters;
-use crate::item::Item;
+use crate::item::{Item, MAX_VALUE_SIZE};
 use crate::node_id::NodeId;
 use crate::settings::DhtSettings;
 use crate::time::{Clock, SystemClock, Time};
@@ -79,6 +79,9 @@ pub enum OpError {
     /// Nothing was started; retry later.
     #[error("too many operations in flight; the request was rejected")]
     QueueFull,
+    /// The bencoded immutable item exceeds the BEP 44 limit.
+    #[error("the bencoded item exceeds the BEP 44 size limit")]
+    ItemTooLarge,
     /// The request of [`DhtHandle::direct_request`] is not a dictionary, or
     /// its `a` is not one. Nothing was sent.
     #[error("a request must be a dictionary, and so must its arguments")]
@@ -355,7 +358,12 @@ impl DhtHandle {
 
     /// Stores an immutable item; returns its target and how many nodes
     /// acknowledged.
+    /// Returns [`OpError::ItemTooLarge`] before starting a lookup if the
+    /// bencoded value exceeds 1000 bytes.
     pub async fn put_immutable(&self, data: Entry) -> Result<(NodeId, usize), OpError> {
+        if data.encode().len() > MAX_VALUE_SIZE {
+            return Err(OpError::ItemTooLarge);
+        }
         self.ask(|reply| Command::PutImmutable { data, reply })
             .await
     }
@@ -364,6 +372,8 @@ impl DhtHandle {
     /// holds (empty if none) and must leave the signed item to store in it
     /// (see [`Dht::put_mutable_item`]). Returns the number of nodes that
     /// acknowledged.
+    /// If the callback leaves a bencoded value over 1000 bytes or a salt
+    /// over 64 bytes, no `put` is sent and the result is `Ok(0)`.
     pub async fn put_mutable(
         &self,
         pk: PublicKey,

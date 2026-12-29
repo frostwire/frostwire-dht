@@ -12,6 +12,10 @@ UNRELEASED
     the new OpError::InvalidRequest; it panicked in the DHT's task, which ended
     the DHT for every other user of it.
 
+  - fix(dht): skip puts with a bencoded value over 1000 bytes or a salt over
+    64 bytes. DhtHandle::put_immutable returns OpError::ItemTooLarge before
+    lookup. Oversized mutable puts finish with zero acknowledgements.
+
   - fix(driver): packets over 2048 bytes are dropped without stalling the reader on Windows.
 
   - security(node): nodes that claim port 0 are ignored; a hostile node could
