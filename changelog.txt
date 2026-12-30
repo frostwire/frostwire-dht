@@ -1,4 +1,4 @@
-UNRELEASED
+0.3.0 (2026-12-30)
 
   - security(dht): Internet nodes can no longer send us local node or peer
     addresses or learn ours. Local networks still work. In 0.3.0, pass the
@@ -13,7 +13,7 @@ UNRELEASED
 
   - security(traversal): announces and puts now go only to endpoints that
     supplied a token and use each endpoint's own token, even when two nodes
-    claim the same ID. Breaking change for the next release (0.3.0):
+    claim the same ID. Breaking change:
     FindDataCore::got_write_token now takes a SocketAddr instead of a NodeId.
 
   - fix(driver): the queues of received datagrams (256) and of commands (1024)
