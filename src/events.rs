@@ -214,8 +214,8 @@ pub enum RejectReason {
     QueueFull,
 }
 
-/// Identifies one operation started on a `Dht` (a BEP 44 get or put). Ids
-/// are unique within a tracker and never reused.
+/// Identifies one operation of any kind on a `Dht`. Ids are unique within
+/// a tracker and never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct OpId(pub u64);
 

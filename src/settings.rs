@@ -37,11 +37,12 @@ pub struct DhtSettings {
     /// Max torrents (info-hashes) tracked; a memory bound against hostile
     /// nodes. Default 2000.
     pub max_torrents: i32,
-    /// Max BEP 44 items stored. Default 700.
+    /// Max BEP 44 items stored per kind. Defaults to 700 immutable and 700 mutable.
     pub max_dht_items: i32,
     /// Max peers stored per torrent. Default 500.
     pub max_peers: i32,
-    /// Max torrents in a search reply. Default 20.
+    /// Read and written for compatibility with libtorrent's saved settings.
+    /// Has no effect on this DHT. Default 20.
     pub max_torrent_search_reply: i32,
     /// Restrict routing-table entries to one per IP, and one per /24 (/64
     /// for IPv6) per bucket, against node-ID spoofing. Default `true`.
@@ -75,8 +76,8 @@ pub struct DhtSettings {
     pub read_only: bool,
     /// Seconds before stored items expire; `0` means never. Default 0.
     pub item_lifetime: i32,
-    /// Average bytes per second the node may send in responses. Default
-    /// 8000.
+    /// Upload quota in bytes per second. Every outgoing packet counts, but
+    /// only incoming queries are dropped when the quota runs out. Default 8000.
     pub upload_rate_limit: i32,
     /// BEP 51: seconds between recomputing the info-hash sample, 0 to
     /// 21600. Default 21600.

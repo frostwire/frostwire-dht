@@ -1144,7 +1144,7 @@ impl Dht {
         op
     }
 
-    /// Number of BEP 44 operations still waiting for a result.
+    /// Number of pending operations of all kinds, including queued operations.
     #[must_use]
     pub fn operations_in_flight(&self) -> usize {
         self.agg.in_flight()
