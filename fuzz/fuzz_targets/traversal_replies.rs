@@ -16,7 +16,8 @@ use std::time::Duration;
 
 use frostwire_dht::bencode::{decode, Entry};
 use frostwire_dht::ctx::{NodeCtx, TableOps};
-use frostwire_dht::net::Protocol;
+use frostwire_dht::events::Event;
+use frostwire_dht::net::{is_global, is_local, Protocol};
 use frostwire_dht::node_id::IdSecret;
 use frostwire_dht::rng::TestRng;
 use frostwire_dht::rpc_manager::RpcManager;
@@ -139,7 +140,15 @@ fuzz_target!(|data: &[u8]| {
             let bytes = e.encode();
             let Ok(n) = decode(&bytes) else { continue };
             let mut ctx = ctx!();
+            let start = ctx.events.len();
             traversals.incoming(&mut ctx, to, &n);
+            if is_global(to.ip()) {
+                for event in &ctx.events[start..] {
+                    if let Event::GetPeersReply { peers, .. } = event {
+                        assert!(peers.iter().all(|peer| !is_local(peer.ip())));
+                    }
+                }
+            }
         }
     }
 

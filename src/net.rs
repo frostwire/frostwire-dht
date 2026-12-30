@@ -201,11 +201,7 @@ pub fn read_endpoint_list(n: &Node<'_>) -> Vec<SocketAddr> {
 /// IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) are normalized to IPv4 first.
 #[must_use]
 pub fn is_local(addr: IpAddr) -> bool {
-    let normalized = match addr {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(addr, IpAddr::V4),
-        IpAddr::V4(_) => addr,
-    };
-    match normalized {
+    match addr.to_canonical() {
         // proven in verify/Proof.lean (`is_local_v4_spec`)
         IpAddr::V4(a) => kernels::is_local_v4(u32::from(a)),
         // proven in verify/Proof.lean (`is_local_v6_prefix_spec`)
@@ -221,6 +217,64 @@ pub fn is_link_local(addr: IpAddr) -> bool {
         IpAddr::V6(a) => {
             let seg0 = a.segments()[0];
             (seg0 & 0xffc0) == 0xfe80 || (seg0 & 0xff0f) == 0xff02
+        }
+    }
+}
+
+/// Whether an address is global unicast for DHT referrals (libtorrent
+/// `aux::is_global`). Mapped IPv4, well-known NAT64 and 6to4 addresses
+/// inherit the embedded IPv4 address's scope.
+#[must_use]
+pub fn is_global(addr: IpAddr) -> bool {
+    match addr.to_canonical() {
+        IpAddr::V4(ip) => (1..224).contains(&ip.octets()[0]) && !is_local(IpAddr::V4(ip)),
+        IpAddr::V6(ip) => match ip.segments() {
+            [0x64, 0xff9b, 0, 0, 0, 0, a, b] | [0x2002, a, b, ..] => {
+                let [w, x] = a.to_be_bytes();
+                let [y, z] = b.to_be_bytes();
+                is_global(IpAddr::V4(Ipv4Addr::new(w, x, y, z)))
+            }
+            // IPv4-compatible, local NAT64, discard/dummy and SRv6.
+            [0, 0, 0, 0, 0, 0, ..]
+            | [0x64, 0xff9b, 1, ..]
+            | [0x100, 0, 0, 0..=1, ..]
+            | [0x5f00, ..] => false,
+            _ => !ip.is_multicast() && !is_local(addr),
+        },
+    }
+}
+
+/// Whether `source` may supply or receive `target` as a node or peer.
+/// Local unicast addresses can only be exchanged with local nodes.
+#[must_use]
+pub fn valid_referral(source: IpAddr, target: IpAddr) -> bool {
+    ReferralScope::of(target).allows(source)
+}
+
+/// Which nodes may supply or receive a particular address.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ReferralScope {
+    Global,
+    Local,
+    Invalid,
+}
+
+impl ReferralScope {
+    pub(crate) fn of(target: IpAddr) -> Self {
+        if is_global(target) {
+            Self::Global
+        } else if !target.is_multicast() && is_local(target) {
+            Self::Local
+        } else {
+            Self::Invalid
+        }
+    }
+
+    pub(crate) fn allows(self, source: IpAddr) -> bool {
+        match self {
+            Self::Global => true,
+            Self::Local => is_local(source),
+            Self::Invalid => false,
         }
     }
 }

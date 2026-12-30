@@ -649,17 +649,20 @@ pub fn observer_done<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>, oi
 /// (libtorrent `look_for_nodes`). Trailing bytes that do not make a whole
 /// node are ignored, as is a missing or non-string entry.
 ///
+/// Keeps only nodes that `source` may refer to.
 /// Borrows only the response, so callers can feed the nodes straight into
 /// [`traverse`] without collecting them first.
 pub fn look_for_nodes<'a>(
     protocol: Protocol,
     r: &Node<'a>,
+    source: IpAddr,
 ) -> impl Iterator<Item = NodeEndpoint> + 'a {
     r.dict_find_string(protocol.nodes_key().as_bytes())
         .map(Node::string_value)
         .unwrap_or_default()
         .chunks_exact(protocol.node_len())
         .filter_map(move |c| read_node_endpoint(protocol, c))
+        .filter(move |n| crate::net::valid_referral(source, n.ep.ip()))
 }
 
 /// `traversal_observer::reply`: reads `nodes`/`nodes6` from the response and
@@ -678,7 +681,10 @@ pub fn traversal_observer_reply<T: Traversal + ?Sized>(
         observer_timeout(t, ctx, oid);
         return;
     };
-    for n in look_for_nodes(ctx.protocol, r) {
+    let Some(o) = ctx.rpc.observers.get(oid) else {
+        return;
+    };
+    for n in look_for_nodes(ctx.protocol, r, o.target.ip()) {
         traverse(t, ctx, n.id, n.ep);
     }
     let Some(id) = r

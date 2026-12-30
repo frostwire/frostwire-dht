@@ -907,7 +907,7 @@ fn test_ipv6_reply_is_a_quarter_of_max_peers_reply() {
         s.announce_peer(&n1, ep(&format!("10.0.0.{i}"), 1), "", false);
     }
     assert_eq!(values(&peers_of(&s, &n1, "::1".parse().unwrap())).len(), 2);
-    assert_eq!(values(&peers_of(&s, &n1, v4_any())).len(), 8);
+    assert_eq!(values(&peers_of(&s, &n1, addr4("127.0.0.1"))).len(), 8);
 }
 
 /// `get_peers` returns `true` ("full: only tokens for known requesters") when
@@ -1196,4 +1196,38 @@ fn test_infohashes_sample_pick_is_uniform() {
         (1300..1700).contains(&first),
         "first hash sampled {first} of 3000"
     );
+}
+
+/// Peer lists and both scrape filters respect the requester's address scope.
+#[test]
+fn referral_scope_in_storage() {
+    let (mut s, _) = create_default_dht_storage(&test_settings());
+    let ih = n("01");
+    let local = ep("192.168.7.7", 1);
+    let seed = ep("127.0.0.1", 1);
+    let global = ep("8.8.8.8", 1);
+    let peers = [local, seed, global, ep("239.255.255.250", 1)];
+    for peer in peers {
+        s.announce_peer(&ih, peer, "", peer == seed);
+    }
+    for (src, expected) in [
+        ("11.1.1.1", vec![global]),
+        ("10.0.0.5", vec![local, seed, global]),
+    ] {
+        let requester = addr4(src);
+        let reply = peers_of(&s, &ih, requester);
+        let mut scrape = Entry::dict();
+        s.get_peers(&ih, false, true, requester, &mut scrape);
+        assert_eq!(values(&reply).len(), expected.len());
+        for peer in peers {
+            let key = if peer == seed { "BFsd" } else { "BFpe" };
+            let bf = BloomFilter::<256>::from_bytes(scrape.get(key).unwrap().as_bytes().unwrap())
+                .unwrap();
+            let visible = expected.contains(&peer);
+            assert_eq!(bf.find(&hash_address(peer.ip())), visible);
+            let mut bytes = Vec::new();
+            frostwire_dht::net::write_endpoint(&peer, &mut bytes);
+            assert_eq!(values(&reply).contains(&Entry::Str(bytes)), visible);
+        }
+    }
 }

@@ -475,7 +475,7 @@ mod detached {
             return;
         };
         let now = ctx.now;
-        for n in look_for_nodes(ctx.protocol, r) {
+        for n in look_for_nodes(ctx.protocol, r, o.target.ip()) {
             ctx.table.heard_about(n.id, n.ep, now);
         }
     }

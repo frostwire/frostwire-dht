@@ -73,6 +73,13 @@ fn bench_find_node(c: &mut Criterion) {
             black_box(table.find_node(black_box(&targets[i]), FindNodeOptions::NONE, 8))
         });
     });
+    let requester = random_public_ip(&mut rng);
+    c.bench_function("find_node/8_for_requester", |b| {
+        b.iter(|| {
+            i = (i + 1) % targets.len();
+            black_box(table.find_node_for(black_box(&targets[i]), requester))
+        });
+    });
 }
 
 fn bench_node_seen(c: &mut Criterion) {

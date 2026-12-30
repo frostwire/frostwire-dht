@@ -71,7 +71,8 @@ enum Op {
 fn count_values(s: &DefaultStorage, ih: &Sha1Hash) -> Option<usize> {
     let mut total = 0;
     let mut found = false;
-    for who in [IpAddr::V4(Ipv4Addr::UNSPECIFIED), IpAddr::V6(Ipv6Addr::UNSPECIFIED)] {
+    // Loopback requesters can see every peer, including the 10/8 fixtures.
+    for who in [IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)] {
         let mut e = Entry::Undefined;
         s.get_peers(ih, false, false, who, &mut e);
         if let Some(v) = e.get("values") {

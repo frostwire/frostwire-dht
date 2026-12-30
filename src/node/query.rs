@@ -23,7 +23,7 @@
 //! of `k`/`seq`/`sig` and malformed optional mutable fields—is now aligned
 //! with libtorrent `RC_2_1` commit `2c6c4c73e`.)
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use crate::bencode::{Entry, Node, NodeKind};
 use crate::events::Event;
@@ -37,7 +37,7 @@ use crate::node::counters::NodeCounters;
 use crate::node::tokens::WriteTokens;
 use crate::node_entry::NodeEntry;
 use crate::node_id::{verify_id, NodeId};
-use crate::routing_table::{FindNodeOptions, RoutingTable};
+use crate::routing_table::RoutingTable;
 use crate::settings::DhtSettings;
 use crate::sha1_hash::Sha1Hash;
 use crate::storage::DhtStorage;
@@ -61,8 +61,13 @@ pub type RequestHook<'a> = dyn FnMut(&str, &Msg<'_, '_>, &mut Entry) -> bool + '
 /// serve the others.
 pub trait ForeignTables {
     /// The nodes closest to `target` in the table of the node serving
-    /// `family`, or `None` when this tracker runs no such node.
-    fn find_nodes(&self, family: Protocol, target: &NodeId) -> Option<Vec<NodeEntry>>;
+    /// `family` that may be shared with `requester`, or `None` when this tracker runs no such node.
+    fn find_nodes(
+        &self,
+        family: Protocol,
+        target: &NodeId,
+        requester: IpAddr,
+    ) -> Option<Vec<NodeEntry>>;
 }
 
 /// A [`ForeignTables`] for a tracker that runs a single node: every `want`
@@ -72,7 +77,12 @@ pub trait ForeignTables {
 pub struct NoForeignTables;
 
 impl ForeignTables for NoForeignTables {
-    fn find_nodes(&self, _family: Protocol, _target: &NodeId) -> Option<Vec<NodeEntry>> {
+    fn find_nodes(
+        &self,
+        _family: Protocol,
+        _target: &NodeId,
+        _requester: IpAddr,
+    ) -> Option<Vec<NodeEntry>> {
         None
     }
 }
@@ -278,12 +288,12 @@ fn build_reply(env: &mut QueryEnv<'_>, m: &Msg<'_, '_>, e: &mut Entry) -> Result
     match known {
         Some(Query::Ping) => env.counters.ping_in += 1,
         Some(Query::GetPeers) => get_peers(env, m, args, &mut reply)?,
-        Some(Query::FindNode) => find_node(env, args, &mut reply)?,
+        Some(Query::FindNode) => find_node(env, m, args, &mut reply)?,
         Some(Query::AnnouncePeer) => announce_peer(env, m, args, &id)?,
         Some(Query::Put) => put(env, m, args, &id)?,
         Some(Query::Get) => get(env, m, args, &mut reply)?,
-        Some(Query::SampleInfohashes) => sample_infohashes(env, args, &mut reply)?,
-        None => unknown_query(env, args, &mut reply)?,
+        Some(Query::SampleInfohashes) => sample_infohashes(env, m, args, &mut reply)?,
+        None => unknown_query(env, m, args, &mut reply)?,
     }
     Ok(reply)
 }
@@ -302,7 +312,7 @@ fn get_peers(
     env.counters.get_peers_in += 1;
 
     // Always return nodes as well as peers.
-    write_nodes_entries(env, &info_hash, keys[3], reply);
+    write_nodes_entries(env, m.addr.ip(), &info_hash, keys[3], reply);
 
     let noseed = keys[1].is_some_and(|n| n.int_value() != 0);
     let scrape = keys[2].is_some_and(|n| n.int_value() != 0);
@@ -323,12 +333,17 @@ fn get_peers(
 }
 
 /// `find_node` (BEP 5 with BEP 32 `want`).
-fn find_node(env: &mut QueryEnv<'_>, args: &Node<'_>, reply: &mut Entry) -> Result<(), Rejection> {
+fn find_node(
+    env: &mut QueryEnv<'_>,
+    m: &Msg<'_, '_>,
+    args: &Node<'_>,
+    reply: &mut Entry,
+) -> Result<(), Rejection> {
     let keys = verify_message(args, &FIND_NODE_DESC).inspect_err(|_| {
         env.counters.invalid_find_node += 1;
     })?;
     env.counters.find_node_in += 1;
-    write_nodes_entries(env, &hash_of(keys[0]), keys[1], reply);
+    write_nodes_entries(env, m.addr.ip(), &hash_of(keys[0]), keys[1], reply);
     Ok(())
 }
 
@@ -503,7 +518,7 @@ fn get(
     let target = hash_of(keys[1]);
 
     reply.set("token", env.tokens.generate(m.addr.ip(), &target));
-    write_nodes_entries(env, &target, keys[2], reply);
+    write_nodes_entries(env, m.addr.ip(), &target, keys[2], reply);
 
     match keys[0] {
         // With a sequence number it must be a mutable item: don't bother
@@ -525,6 +540,7 @@ fn get(
 /// `sample_infohashes` (BEP 51).
 fn sample_infohashes(
     env: &mut QueryEnv<'_>,
+    m: &Msg<'_, '_>,
     args: &Node<'_>,
     reply: &mut Entry,
 ) -> Result<(), Rejection> {
@@ -536,7 +552,7 @@ fn sample_infohashes(
     // libtorrent keeps a TODO to pass the returned count as a limit to
     // write_nodes_entries.
     env.storage.get_infohashes_sample(reply);
-    write_nodes_entries(env, &target, keys[1], reply);
+    write_nodes_entries(env, m.addr.ip(), &target, keys[1], reply);
     Ok(())
 }
 
@@ -544,6 +560,7 @@ fn sample_infohashes(
 /// `info_hash`, treat it as `find_node` to be forward compatible.
 fn unknown_query(
     env: &mut QueryEnv<'_>,
+    m: &Msg<'_, '_>,
     args: &Node<'_>,
     reply: &mut Entry,
 ) -> Result<(), Rejection> {
@@ -555,7 +572,7 @@ fn unknown_query(
         return Err(Rejection::protocol("unknown message"));
     };
     let want = args.dict_find_list(b"want");
-    write_nodes_entries(env, &hash_of(Some(target)), want, reply);
+    write_nodes_entries(env, m.addr.ip(), &hash_of(Some(target)), want, reply);
     Ok(())
 }
 
@@ -574,12 +591,13 @@ fn hash_of(n: Option<&Node<'_>>) -> Sha1Hash {
 /// unknown tokens and families this tracker does not run are skipped.
 fn write_nodes_entries(
     env: &mut QueryEnv<'_>,
+    requester: IpAddr,
     target: &NodeId,
     want: Option<&Node<'_>>,
     reply: &mut Entry,
 ) {
     let Some(want) = want.filter(|w| w.kind() == NodeKind::List) else {
-        let own = env.table.find_node(target, FindNodeOptions::NONE, 0);
+        let own = env.table.find_node_for(target, requester);
         reply.set(env.protocol.nodes_key(), nodes_entry(&own));
         return;
     };
@@ -589,9 +607,9 @@ fn write_nodes_entries(
             continue;
         }
         let nodes = if family == env.protocol {
-            Some(env.table.find_node(target, FindNodeOptions::NONE, 0))
+            Some(env.table.find_node_for(target, requester))
         } else {
-            env.foreign.find_nodes(family, target)
+            env.foreign.find_nodes(family, target, requester)
         };
         if let Some(nodes) = nodes {
             reply.set(family.nodes_key(), nodes_entry(&nodes));

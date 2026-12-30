@@ -84,7 +84,7 @@ use crate::node::{claimed_external_address, DhtStatus, Node, NodeEnv};
 use crate::node_entry::NodeEntry;
 use crate::node_id::NodeId;
 use crate::rng::{Rng, SystemRng};
-use crate::routing_table::{FindNodeOptions, RoutingTable};
+use crate::routing_table::RoutingTable;
 use crate::settings::DhtSettings;
 use crate::storage::{DefaultStorage, DhtStorage};
 use crate::time::Time;
@@ -241,12 +241,17 @@ struct Slot {
 struct Siblings<'a>(&'a [Slot]);
 
 impl ForeignTables for Siblings<'_> {
-    fn find_nodes(&self, family: Protocol, target: &NodeId) -> Option<Vec<NodeEntry>> {
+    fn find_nodes(
+        &self,
+        family: Protocol,
+        target: &NodeId,
+        requester: IpAddr,
+    ) -> Option<Vec<NodeEntry>> {
         self.0
             .iter()
             .filter_map(|s| s.node.as_ref())
             .find(|n| n.protocol() == family)
-            .map(|n| n.table().find_node(target, FindNodeOptions::NONE, 0))
+            .map(|n| n.table().find_node_for(target, requester))
     }
 }
 

@@ -1030,11 +1030,29 @@ impl RoutingTable {
         options: FindNodeOptions,
         count: usize,
     ) -> Vec<NodeEntry> {
+        self.find_matching(target, count, |n| {
+            options.contains(FindNodeOptions::INCLUDE_FAILED) || n.confirmed()
+        })
+    }
+
+    /// The closest confirmed nodes shareable with `requester`, up to one bucket.
+    #[must_use]
+    pub fn find_node_for(&self, target: &NodeId, requester: IpAddr) -> Vec<NodeEntry> {
+        self.find_matching(target, self.bucket_size, |n| {
+            n.confirmed() && crate::net::valid_referral(requester, n.endpoint.ip())
+        })
+    }
+
+    fn find_matching(
+        &self,
+        target: &NodeId,
+        count: usize,
+        accept: impl Fn(&NodeEntry) -> bool,
+    ) -> Vec<NodeEntry> {
         let count = if count == 0 { self.bucket_size } else { count };
         if self.buckets.is_empty() {
             return Vec::new();
         }
-        let include_failed = options.contains(FindNodeOptions::INCLUDE_FAILED);
         let first = self.bucket_index_for(target);
         let mut found = Vec::with_capacity(count.min(self.bucket_limit(first)));
         // Bucket `j` (but the last) differs from our ID first at bit `j`, and
@@ -1054,9 +1072,7 @@ impl RoutingTable {
             .chain((0..first).rev());
         for j in order {
             let bucket = &self.buckets[j].live_nodes;
-            extend_closest(&mut found, count, target, bucket, |n| {
-                include_failed || n.confirmed()
-            });
+            extend_closest(&mut found, count, target, bucket, &accept);
             if found.len() == count {
                 break;
             }

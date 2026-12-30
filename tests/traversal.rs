@@ -1548,3 +1548,68 @@ fn test_shutdown_aborts_outstanding_requests() {
     assert!(w.table.seen.is_empty());
     assert_eq!(w.sock.sent.len(), sent_before);
 }
+
+/// Lookups, pings and samples accept local referrals only from local senders.
+#[test]
+fn referral_scope_in_replies() {
+    let local = (node_id(2), ep("192.168.7.7", 2));
+    let multicast = (node_id(3), ep("224.0.0.1", 3));
+    let global = (node_id(4), ep("8.8.8.8", 4));
+    let packed = write_nodes(
+        [local, multicast, global]
+            .iter()
+            .map(|(id, addr)| (id, addr)),
+    );
+    let peers = [
+        ep("127.0.0.1", 1),
+        ep("239.255.255.250", 2),
+        ep("9.9.9.9", 3),
+    ];
+    let id = node_id(1);
+    let args = MsgArgs::new()
+        .nid(&id)
+        .nodes(&packed)
+        .peers(&peers.into())
+        .interval(10)
+        .num(0)
+        .samples(&[]);
+    for (sender, expected, allowed) in [
+        (ep("11.1.1.1", 1), vec![global], BTreeSet::from([peers[2]])),
+        (
+            ep("10.0.0.5", 1),
+            vec![local, global],
+            BTreeSet::from([peers[0], peers[2]]),
+        ),
+    ] {
+        let mut w = World::v4();
+        w.table.add_node(id, sender);
+        start_get_peers(&mut w, node_id(0), AnnounceFlags::EMPTY);
+        let request = w.sock.sent.remove(0).1;
+        w.respond(&request, sender, &args);
+        assert_eq!(w.table.heard, expected);
+        assert_eq!(peers_in(&w.take_events()), allowed);
+        assert_eq!(
+            w.sock.sent.iter().map(|p| p.0).collect::<BTreeSet<_>>(),
+            expected.iter().map(|n| n.1).collect()
+        );
+
+        let mut w = World::v4();
+        w.run(|ctx, _| {
+            ctx.invoke_detached(
+                frostwire_dht::observer::ObserverKind::Ping,
+                id,
+                sender,
+                Entry::dict(),
+            );
+        });
+        let request = w.sock.sent.remove(0).1;
+        w.respond(&request, sender, &args);
+        assert_eq!(w.table.heard, expected);
+
+        let request = start_sample(&mut w, sender, node_id(0));
+        w.respond(&request, sender, &args);
+        assert!(
+            matches!(w.take_events().as_slice(), [Event::SampleInfohashes { nodes, .. }] if nodes == &expected)
+        );
+    }
+}

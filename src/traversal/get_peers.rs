@@ -372,7 +372,8 @@ impl GetPeers {
         };
         // look for peers
         if let Some(values) = r.dict_find_list(b"values") {
-            let peers = read_values(values, from);
+            let mut peers = read_values(values, from);
+            peers.retain(|peer| crate::net::valid_referral(from.ip(), peer.ip()));
             self.got_peers(ctx, peers);
         }
         find_data::observer_reply(self, ctx, obs, msg);

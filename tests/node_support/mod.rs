@@ -21,7 +21,7 @@ use frostwire_dht::node::{Node, NodeEnv};
 use frostwire_dht::node_entry::NodeEntry;
 use frostwire_dht::node_id::NodeId;
 use frostwire_dht::rng::TestRng;
-use frostwire_dht::routing_table::{FindNodeOptions, RoutingTable};
+use frostwire_dht::routing_table::RoutingTable;
 use frostwire_dht::settings::DhtSettings;
 use frostwire_dht::storage::{DefaultStorage, DhtStorage};
 use frostwire_dht::testing::{build_query, Encoded, MockSocket, MsgArgs};
@@ -209,7 +209,12 @@ impl Fixture {
 pub struct TableView<'a>(pub &'a RoutingTable);
 
 impl ForeignTables for TableView<'_> {
-    fn find_nodes(&self, family: Protocol, target: &NodeId) -> Option<Vec<NodeEntry>> {
-        (self.0.protocol() == family).then(|| self.0.find_node(target, FindNodeOptions::NONE, 0))
+    fn find_nodes(
+        &self,
+        family: Protocol,
+        target: &NodeId,
+        requester: std::net::IpAddr,
+    ) -> Option<Vec<NodeEntry>> {
+        (self.0.protocol() == family).then(|| self.0.find_node_for(target, requester))
     }
 }

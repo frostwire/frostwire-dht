@@ -40,7 +40,7 @@ use std::time::Duration;
 
 use crate::bencode::{decode, Entry};
 use crate::bloom_filter::{hash_address, BloomFilter, BloomKey};
-use crate::net::write_endpoint;
+use crate::net::{write_endpoint, ReferralScope};
 use crate::node_id::{min_distance_exp, NodeId};
 use crate::rng::{Rng, SystemRng};
 use crate::settings::DhtSettings;
@@ -146,6 +146,7 @@ pub trait DhtStorage: Send {
     /// torrents), so the caller should only hand a write token to a
     /// requester that is already in the set.
     ///
+    /// Both reply forms include only peers allowed by [`crate::net::valid_referral`].
     /// With `scrape` set the reply gets `BFpe` (downloaders) and `BFsd`
     /// (seeds), two 256-byte BEP 33 bloom filters; otherwise it gets
     /// `values`, a list of compact peers of the requester's address family,
@@ -233,6 +234,8 @@ struct PeerEntry {
     added: Time,
     addr: SocketAddr,
     seed: bool,
+    /// Classify once on announce, since every reply scans the swarm.
+    scope: ReferralScope,
     /// The address's key in the scrape filters. A scrape visits every peer,
     /// so the hash is taken once, when the peer announces.
     bloom_key: BloomKey,
@@ -618,10 +621,11 @@ impl DhtStorage for DefaultStorage {
         if !v.name.is_empty() {
             reply.set("n", v.name.as_str());
         }
+        let visible = peersv.iter().filter(|p| p.scope.allows(requester));
         if scrape {
             let (mut downloaders, mut seeds) =
                 (BloomFilter::<256>::new(), BloomFilter::<256>::new());
-            for p in peersv {
+            for p in visible {
                 let filter = if p.seed { &mut seeds } else { &mut downloaders };
                 filter.set_key(p.bloom_key);
             }
@@ -630,7 +634,7 @@ impl DhtStorage for DefaultStorage {
         } else {
             reply.set(
                 "values",
-                Entry::List(self.pick_peers(peersv, noseed, requester)),
+                Entry::List(self.pick_peers(visible.filter(|p| !noseed || !p.seed), requester)),
             );
         }
         if !at_capacity(peersv.len(), self.settings.max_peers) {
@@ -674,6 +678,7 @@ impl DhtStorage for DefaultStorage {
             added: now,
             addr: endpoint,
             seed,
+            scope: ReferralScope::of(endpoint.ip()),
             bloom_key: BloomKey::of(&hash_address(endpoint.ip())),
         };
         let i = peersv.partition_point(|p| p.addr < endpoint);
@@ -857,26 +862,23 @@ impl DhtStorage for DefaultStorage {
 impl DefaultStorage {
     /// Picks the `values` of a `get_peers` reply: a random subset of up to
     /// `max_peers_reply` peers (a quarter of that for IPv6, whose compact
-    /// form is three times longer), skipping seeds when `noseed` is set.
-    fn pick_peers(&self, peersv: &[PeerEntry], noseed: bool, requester: IpAddr) -> Vec<Entry> {
+    /// form is three times longer).
+    fn pick_peers<'a>(
+        &self,
+        peers: impl Iterator<Item = &'a PeerEntry> + Clone,
+        requester: IpAddr,
+    ) -> Vec<Entry> {
         let mut to_pick = usize::try_from(self.settings.max_peers_reply).unwrap_or(0);
-        // if these are IPv6 peers their addresses are 4x the size of IPv4,
-        // so reduce the max peers 4 fold to compensate
-        if !peersv.is_empty() && requester.is_ipv6() {
+        if requester.is_ipv6() {
             to_pick /= 4;
         }
-        let skip = |p: &PeerEntry| noseed && p.seed;
-        let mut candidates = peersv.iter().filter(|p| !skip(p)).count();
+        let mut candidates = peers.clone().count();
         to_pick = to_pick.min(candidates);
         let mut picked = Vec::with_capacity(to_pick);
         let mut rng = self.rng();
-        for p in peersv {
+        for p in peers {
             if to_pick == 0 {
                 break;
-            }
-            // if the node asking for peers is a seed, skip seeds
-            if skip(p) {
-                continue;
             }
             // Pick this peer with probability <left to pick> / <left in the
             // set>, uniformly (see `refresh_infohashes_sample` for the

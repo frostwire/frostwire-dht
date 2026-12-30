@@ -1,5 +1,10 @@
 UNRELEASED
 
+  - security(dht): Internet nodes can no longer send us local node or peer
+    addresses or learn ours. Local networks still work. In 0.3.0, pass the
+    sender IP to look_for_nodes and the requester IP to ForeignTables::find_nodes
+    as the last argument.
+
   - fix(routing): by default, unverified nodes can no longer evict verified
     nodes that answer, even in the replacement cache. Breaking change for
     0.3.0: replace_node_impl takes prefer_verified_node_ids as its last argument.

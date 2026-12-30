@@ -354,9 +354,14 @@ fn test_repeated_want_is_answered_once() {
     }
 
     impl ForeignTables for CountingView<'_> {
-        fn find_nodes(&self, family: Protocol, target: &NodeId) -> Option<Vec<NodeEntry>> {
+        fn find_nodes(
+            &self,
+            family: Protocol,
+            target: &NodeId,
+            requester: std::net::IpAddr,
+        ) -> Option<Vec<NodeEntry>> {
             self.calls.set(self.calls.get() + 1);
-            self.table.find_nodes(family, target)
+            self.table.find_nodes(family, target, requester)
         }
     }
 
@@ -1356,5 +1361,58 @@ mod ip_filter {
         t.set_ip_filter(None);
         t.with_env(|n, env| n.add_node(env, ep("4.4.4.4", 4)));
         assert_eq!(t.sock.sent.len(), 1);
+    }
+}
+
+/// A hidden closest node does not cost an internet requester a usable slot.
+#[test]
+fn referral_scope_in_find_node() {
+    use frostwire_dht::net::{read_nodes, Protocol};
+    let mut f = Fixture::new(ep("10.0.0.1", 20));
+    let now = f.now();
+    let local = ep("192.168.7.7", 1);
+    let target = Sha1Hash([1; 20]);
+    f.node.table_mut().node_seen(target, local, 10, now);
+    for i in 2..=9 {
+        f.node
+            .table_mut()
+            .node_seen(Sha1Hash([i; 20]), ep(&format!("{i}.1.1.1"), 1), 10, now);
+    }
+    let mut v6 = Fixture::new(ep("2001:db8::1", 20));
+    v6.node
+        .table_mut()
+        .node_seen(target, ep("fd00::7", 1), 10, now);
+    let view = node_support::TableView(v6.node.table());
+    let args = MsgArgs::new().target(&target);
+    for (src, visible) in [("11.1.1.1", false), ("10.0.0.5", true)] {
+        let from = ep(src, 22);
+        let r = f.request_from("find_node", from, &args).unwrap();
+        let nodes = read_nodes(
+            Protocol::V4,
+            r.node()
+                .dict_find_dict(b"r")
+                .unwrap()
+                .dict_find_string(b"nodes")
+                .unwrap()
+                .string_value(),
+        );
+        assert_eq!(nodes.iter().any(|n| n.ep == local), visible);
+        assert_eq!(nodes.len(), 8);
+
+        let r = f
+            .request_foreign(
+                "find_node",
+                from,
+                &MsgArgs::new().target(&target).want("n6"),
+                &view,
+            )
+            .unwrap();
+        let message = r.node();
+        let reply = message.dict_find_dict(b"r").unwrap();
+        let nodes6 = reply.dict_find_string(b"nodes6").unwrap();
+        assert_eq!(
+            read_nodes(Protocol::V6, nodes6.string_value()).len(),
+            usize::from(visible)
+        );
     }
 }

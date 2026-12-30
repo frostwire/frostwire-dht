@@ -125,7 +125,7 @@ impl Traversal for SampleInfohashes {
             observer_timeout(self, ctx, obs);
             return;
         };
-        let nodes: Vec<(NodeId, SocketAddr)> = look_for_nodes(ctx.protocol, r)
+        let nodes: Vec<(NodeId, SocketAddr)> = look_for_nodes(ctx.protocol, r, from.ip())
             .map(|n| (n.id, n.ep))
             .collect();
         let Some(nid) = r

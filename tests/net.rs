@@ -7,8 +7,9 @@ use std::collections::BTreeSet;
 
 use frostwire_dht::bencode::decode;
 use frostwire_dht::net::{
-    is_link_local, is_local, read_endpoint, read_endpoint_list, read_node_endpoint, read_nodes,
-    write_endpoint, write_nodes, write_nodes_entry, NodeEndpoint, Protocol,
+    is_global, is_link_local, is_local, read_endpoint, read_endpoint_list, read_node_endpoint,
+    read_nodes, valid_referral, write_endpoint, write_nodes, write_nodes_entry, NodeEndpoint,
+    Protocol,
 };
 use frostwire_dht::testing::{addr4, addr6, ep, to_hash, write_peers};
 
@@ -158,4 +159,80 @@ fn test_is_link_local() {
     assert!(!is_link_local(addr4("10.0.0.1")));
     assert!(is_link_local(addr6("fe80::1")));
     assert!(!is_link_local(addr6("fc00::1")));
+}
+
+/// Global unicast follows libtorrent's special ranges and embedded IPv4 rules.
+#[test]
+fn global_addresses() {
+    for (expected, addresses) in [
+        (
+            true,
+            &[
+                "14.14.251.63",
+                "::ffff:8.8.8.8",
+                "200::1",
+                "2001:db8::1",
+                "64:ff9b::e0e:fb3f",
+                "2002:e0e:fb3f::1",
+                "5f01::1",
+                "100:0:0:2::1",
+            ][..],
+        ),
+        (
+            false,
+            &[
+                "0.0.0.0",
+                "0.1.2.3",
+                "10.0.0.1",
+                "127.0.0.1",
+                "224.0.0.1",
+                "240.0.0.1",
+                "255.255.255.255",
+                "::",
+                "::1",
+                "fe80::1",
+                "fec0::1",
+                "fc00::1",
+                "ff02::1",
+                "ff3e::1",
+                "::ffff:192.168.1.1",
+                "64:ff9b::c0a8:101",
+                "64:ff9b:1::e0e:fb3f",
+                "2002:7f00:1::1",
+                "::e0e:fb3f",
+                "100::1",
+                "100:0:0:1::1",
+                "5f00::1",
+            ][..],
+        ),
+    ] {
+        for address in addresses {
+            assert_eq!(is_global(address.parse().unwrap()), expected, "{address}");
+        }
+    }
+}
+
+/// Only local senders can refer to local unicast destinations.
+#[test]
+fn valid_referrals() {
+    for (target, internet, local) in [
+        ("8.8.8.8", true, true),
+        ("2001:db8::1", true, true),
+        ("127.0.0.1", false, true),
+        ("100.64.1.1", false, true),
+        ("::ffff:10.0.0.1", false, true),
+        ("fd00::1", false, true),
+        ("::", false, false),
+        ("::ffff:0.0.0.0", false, false),
+        ("ff02::1", false, false),
+        ("ff05::1", false, false),
+        ("::ffff:224.0.0.1", false, false),
+        ("240.1.1.1", false, false),
+        ("64:ff9b::7f00:1", false, false),
+        ("2002:c0a8:101::1", false, false),
+    ] {
+        let ip = target.parse().unwrap();
+        assert_eq!(valid_referral(addr4("8.8.4.4"), ip), internet, "{target}");
+        assert_eq!(valid_referral(addr6("::1"), ip), local, "{target}");
+    }
 }
