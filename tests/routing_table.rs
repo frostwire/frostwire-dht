@@ -753,7 +753,7 @@ fn test_replace_node_impl_replaces_same_prefix_slot() {
         0,
     );
     assert_eq!(
-        replace_node_impl(&e, &mut b, &mut p, 0, 8, true),
+        replace_node_impl(&e, &mut b, &mut p, 0, 8, true, true),
         AddNodeStatus::NodeAdded
     );
     assert_eq!(b[4].id, to_hash("9fcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"));
@@ -789,7 +789,7 @@ fn test_replace_node_impl_keeps_better_node_in_slot() {
         0,
     );
     assert_ne!(
-        replace_node_impl(&e, &mut b, &mut p, 0, 8, true),
+        replace_node_impl(&e, &mut b, &mut p, 0, 8, true, true),
         AddNodeStatus::NodeAdded
     );
     assert_eq!(b[4].id, to_hash("9fffffffffffffffffffffffffffffffffffffff"));
@@ -825,7 +825,7 @@ fn test_replace_node_impl_picks_worst_of_crowded_slots() {
         0,
     );
     assert_eq!(
-        replace_node_impl(&e, &mut b, &mut p, 0, 8, true),
+        replace_node_impl(&e, &mut b, &mut p, 0, 8, true, true),
         AddNodeStatus::NodeAdded
     );
     assert_eq!(b[5].id, to_hash("9fcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"));
@@ -861,7 +861,7 @@ fn test_replace_node_impl_prefers_failed_node() {
         0,
     );
     assert_eq!(
-        replace_node_impl(&e, &mut b, &mut p, 0, 8, true),
+        replace_node_impl(&e, &mut b, &mut p, 0, 8, true, true),
         AddNodeStatus::NodeAdded
     );
     assert_eq!(b[7].id, to_hash("9fcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"));
@@ -897,7 +897,7 @@ fn test_replace_node_impl_breaks_ties_towards_the_first_candidate() {
         0,
     );
     assert_eq!(
-        replace_node_impl(&e, &mut b, &mut p, 0, 8, true),
+        replace_node_impl(&e, &mut b, &mut p, 0, 8, true, true),
         AddNodeStatus::NodeAdded
     );
     assert_eq!(b[4].id, e.id, "slot 5 comes before slot 6");
@@ -919,7 +919,7 @@ fn test_replace_node_impl_breaks_ties_towards_the_first_candidate() {
         0,
     );
     assert_eq!(
-        replace_node_impl(&e, &mut b, &mut p, 0, 2, true),
+        replace_node_impl(&e, &mut b, &mut p, 0, 2, true, true),
         AddNodeStatus::NodeAdded
     );
     assert_eq!(b[0].id, e.id);
@@ -939,7 +939,7 @@ fn test_replace_node_impl_on_an_empty_bucket_finds_no_victim() {
         0,
     );
     assert_eq!(
-        replace_node_impl(&e, &mut [], &mut p, 0, 8, true),
+        replace_node_impl(&e, &mut [], &mut p, 0, 8, true, true),
         AddNodeStatus::NeedBucketSplit
     );
 }
@@ -1100,6 +1100,123 @@ fn plain_settings() -> DhtSettings {
         prefer_verified_node_ids: false,
         ..DhtSettings::default()
     }
+}
+
+/// Local addresses pass BEP 42 verification for any chosen prefix.
+fn verified_nodes(prefixes: [u8; 8]) -> [NodeEntry; 8] {
+    prefixes.map(|p| {
+        let ep = SocketAddr::from(([10, p, 0, 1], 6881));
+        NodeEntry::new_at(id_with(p, 1), ep, 10, true, now())
+    })
+}
+
+fn unverified_node() -> NodeEntry {
+    let e = NodeEntry::new_at(
+        id_with(0xe0, 1),
+        SocketAddr::from(([4, 4, 4, 4], 6881)),
+        1,
+        true,
+        now(),
+    );
+    assert!(!e.verified);
+    e
+}
+
+// Slots 0 through 6, with two nodes in slot 0.
+const CROWDED: [u8; 8] = [1, 2, 32, 64, 96, 128, 160, 192];
+
+fn crowded_bucket() -> ([NodeEntry; 8], IpSet) {
+    let b = verified_nodes(CROWDED);
+    let mut ips = IpSet::default();
+    for n in &b {
+        ips.insert(n.addr());
+    }
+    (b, ips)
+}
+
+/// Filling slot 7 cannot displace either verified responder in slot 0.
+#[test]
+fn unverified_node_keeps_verified_responders() {
+    let (mut b, mut ips) = crowded_bucket();
+    let before = b;
+    assert_eq!(
+        replace_node_impl(&unverified_node(), &mut b, &mut ips, 0, 8, true, true),
+        AddNodeStatus::NeedBucketSplit
+    );
+    assert_eq!(b, before);
+}
+
+/// A failed, uncontacted or unverified node remains eligible for replacement.
+#[test]
+fn unverified_node_can_replace_weaker_entries() {
+    let e = unverified_node();
+    for (verified, timeout_count) in [(true, 1), (true, NEVER_PINGED), (false, 0)] {
+        let (mut b, mut ips) = crowded_bucket();
+        b[1].verified = verified;
+        b[1].timeout_count = timeout_count;
+        assert_eq!(
+            replace_node_impl(&e, &mut b, &mut ips, 0, 8, true, true),
+            AddNodeStatus::NodeAdded
+        );
+        assert_eq!(b[1], e);
+    }
+}
+
+fn full_table(prefixes: [u8; 8], prefer_verified_node_ids: bool) -> RoutingTable {
+    let settings = DhtSettings {
+        prefer_verified_node_ids,
+        ..plain_settings()
+    };
+    let mut t = v4_table(Sha1Hash::MIN, 8, &settings);
+    for n in verified_nodes(prefixes) {
+        assert!(t.node_seen(n.id, n.endpoint, n.rtt, now()));
+    }
+    assert!(t.buckets()[0]
+        .live_nodes
+        .iter()
+        .all(|n| n.verified && n.confirmed()));
+    t
+}
+
+/// An unverified reply goes to the cache without splitting the live bucket.
+#[test]
+fn unverified_node_is_cached_without_splitting() {
+    let mut t = full_table(CROWDED, true);
+    let e = unverified_node();
+    assert!(t.node_seen(e.id, e.endpoint, e.rtt, now()));
+    assert_eq!(t.buckets().len(), 1);
+    assert_eq!(t.buckets()[0].live_nodes, verified_nodes(CROWDED));
+    assert_eq!(t.buckets()[0].replacements, [e]);
+    t.check_invariants().unwrap();
+}
+
+// One half of the ID space so even verified arrivals cannot split the bucket.
+const SAME_HALF: [u8; 8] = [128, 129, 130, 160, 161, 162, 192, 193];
+
+/// Without the preference an empty slot still wins over a crowded slot.
+#[test]
+fn unverified_node_can_evict_when_preference_is_off() {
+    let mut t = full_table(SAME_HALF, false);
+    let e = unverified_node();
+    assert!(t.node_seen(e.id, e.endpoint, e.rtt, now()));
+    assert!(t.buckets()[0].live_nodes.contains(&e));
+    t.check_invariants().unwrap();
+}
+
+/// A full cache also keeps verified responders when the new slot is empty.
+#[test]
+fn unverified_node_is_refused_by_full_verified_cache() {
+    // Slot 7 is occupied only in the live bucket, forcing a cache decision.
+    let mut t = full_table([128, 129, 160, 161, 192, 193, 225, 226], true);
+    let cached = verified_nodes(SAME_HALF.map(|p| p + 4));
+    for n in cached {
+        assert!(t.node_seen(n.id, n.endpoint, n.rtt, now()));
+    }
+    assert_eq!(t.buckets()[0].replacements, cached);
+    let e = unverified_node();
+    assert!(!t.node_seen(e.id, e.endpoint, e.rtt, now()));
+    assert_eq!(t.buckets()[0].replacements, cached);
+    t.check_invariants().unwrap();
 }
 
 /// `RoutingTable::try_new` rejects bucket sizes that are not powers of two.
@@ -2046,7 +2163,7 @@ fn test_replace_node_breaks_ties_towards_the_lowest_slot() {
     bucket.iter().for_each(|n| ips.insert(n.addr()));
     let new = node(0xc0, 6, 80); // slot 4, empty
     assert_eq!(
-        replace_node_impl(&new, &mut bucket, &mut ips, 0, 8, false),
+        replace_node_impl(&new, &mut bucket, &mut ips, 0, 8, false, true),
         AddNodeStatus::NodeAdded
     );
     assert_eq!(bucket[2], new);

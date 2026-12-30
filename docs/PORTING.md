@@ -608,6 +608,7 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 
 | libtorrent | what | tests |
 |---|---|---|
+| `3649dd362` (master, #9455) | protect verified responders from unverified newcomers in live buckets and replacement caches when `prefer_verified_node_ids` is on | `unverified_node_keeps_verified_responders`, `unverified_node_is_cached_without_splitting`, `unverified_node_is_refused_by_full_verified_cache` |
 | `385095c5c` (#9498) | nodes that claim port 0 get no place in the routing table or in a lookup | `test_routing_table_ignores_port_zero`, `test_traversal_ignores_port_zero` |
 | `0e54f4133` (#9410) | skip puts when the bencoded value exceeds 1000 bytes or the salt exceeds 64 bytes | `test_put_sends_no_oversized_item`, `test_driver_refuses_an_oversized_immutable_put` |
 

@@ -85,6 +85,8 @@ pub struct DhtSettings {
     /// BEP 51: max info-hashes in a sample. Default 20.
     pub max_infohashes_sample_count: i32,
     /// Prefer BEP 42-valid node IDs in the routing table. Default `true`.
+    /// An unverified newcomer cannot split a bucket or displace a verified
+    /// node that answered its last request, even in the replacement cache.
     pub prefer_verified_node_ids: bool,
 }
 

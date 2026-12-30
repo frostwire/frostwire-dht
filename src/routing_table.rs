@@ -453,7 +453,8 @@ fn first_max_index(len: usize, mut less: impl FnMut(usize, usize) -> bool) -> Op
 /// 2. the worst node (verified status, then RTT) sharing `e`'s prefix slot
 ///    ([`classify_prefix`]), but only if `e` is better than it;
 /// 3. if `e`'s slot is empty, the worst node among those whose slots hold
-///    more than one node.
+///    more than one node. With `prefer_verified_node_ids`, an unverified
+///    `e` cannot displace a verified node that answered its last request.
 ///
 /// Returns [`AddNodeStatus::NodeAdded`] after replacing (keeping `ips` in
 /// step) and [`AddNodeStatus::NeedBucketSplit`] when no victim was found; it
@@ -467,6 +468,7 @@ pub fn replace_node_impl(
     bucket_index: usize,
     bucket_size_limit: usize,
     last_bucket: bool,
+    prefer_verified_node_ids: bool,
 ) -> AddNodeStatus {
     let Some(stale) = first_max_index(b.len(), |l, r| b[l].fail_count() < b[r].fail_count()) else {
         return AddNodeStatus::NeedBucketSplit;
@@ -474,7 +476,14 @@ pub fn replace_node_impl(
     let victim = if b[stale].fail_count() > 0 {
         Some(stale)
     } else {
-        pick_victim_by_prefix(e, b, bucket_index, bucket_size_limit, last_bucket)
+        pick_victim_by_prefix(
+            e,
+            b,
+            bucket_index,
+            bucket_size_limit,
+            last_bucket,
+            prefer_verified_node_ids && !e.verified,
+        )
     };
     let Some(j) = victim else {
         return AddNodeStatus::NeedBucketSplit;
@@ -493,6 +502,7 @@ fn pick_victim_by_prefix(
     bucket_index: usize,
     bucket_size_limit: usize,
     last_bucket: bool,
+    protect_verified: bool,
 ) -> Option<usize> {
     let slot = |n: &NodeEntry| classify_prefix(bucket_index, last_bucket, bucket_size_limit, &n.id);
     let to_add = slot(e);
@@ -515,6 +525,9 @@ fn pick_victim_by_prefix(
     // first in the bucket.
     let mut worst: Option<(usize, u8)> = None;
     for (i, n) in b.iter().enumerate() {
+        if protect_verified && n.verified && n.confirmed() {
+            continue;
+        }
         let s = slot(n);
         let is_worse = |(w, worst_slot): (usize, u8)| match b[w].quality_cmp(n) {
             Ordering::Less => true,
@@ -1299,8 +1312,15 @@ impl RoutingTable {
         }
         if e.confirmed() {
             let b = &mut self.buckets[i];
-            let ret =
-                replace_node_impl(&e, &mut b.live_nodes, &mut self.ips, i, limit, last_bucket);
+            let ret = replace_node_impl(
+                &e,
+                &mut b.live_nodes,
+                &mut self.ips,
+                i,
+                limit,
+                last_bucket,
+                self.settings.prefer_verified_node_ids,
+            );
             if ret != AddNodeStatus::NeedBucketSplit {
                 return ret;
             }
@@ -1430,7 +1450,15 @@ impl RoutingTable {
             // Full: drop the oldest entry that was never pinged (less reliable
             // than `e`), else try to replace a worse one.
             let Some(j) = rb.iter().position(|n| !n.pinged()) else {
-                let ret = replace_node_impl(&e, rb, &mut self.ips, i, bucket_size, last_bucket);
+                let ret = replace_node_impl(
+                    &e,
+                    rb,
+                    &mut self.ips,
+                    i,
+                    bucket_size,
+                    last_bucket,
+                    self.settings.prefer_verified_node_ids,
+                );
                 return if ret == NodeAdded {
                     NodeAdded
                 } else {
