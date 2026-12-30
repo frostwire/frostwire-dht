@@ -339,6 +339,47 @@ fn test_dht_dual_stack() {
     );
 }
 
+/// Repeated BEP 32 wants cause only one lookup per family.
+#[test]
+fn test_repeated_want_is_answered_once() {
+    use frostwire_dht::net::Protocol;
+    use frostwire_dht::node::query::ForeignTables;
+    use frostwire_dht::node_entry::NodeEntry;
+    use frostwire_dht::node_id::NodeId;
+    use std::cell::Cell;
+
+    struct CountingView<'a> {
+        table: node_support::TableView<'a>,
+        calls: Cell<usize>,
+    }
+
+    impl ForeignTables for CountingView<'_> {
+        fn find_nodes(&self, family: Protocol, target: &NodeId) -> Option<Vec<NodeEntry>> {
+            self.calls.set(self.calls.get() + 1);
+            self.table.find_nodes(family, target)
+        }
+    }
+
+    let mut f4 = Fixture::new(ep("10.0.0.1", 20));
+    let f6 = Fixture::new(ep("10::1", 20));
+    let view = CountingView {
+        table: node_support::TableView(f6.node.table()),
+        calls: Cell::new(0),
+    };
+    let mut args = MsgArgs::new().target(&Sha1Hash([1; 20]));
+    for _ in 0..100 {
+        args = args.want("n6");
+    }
+    let response = f4
+        .request_foreign("find_node", f4.source, &args.want("n4"), &view)
+        .expect("a response");
+    assert_eq!(view.calls.get(), 1);
+    let message = response.node();
+    let reply = message.dict_find_dict(b"r").expect("r");
+    assert!(reply.dict_find_string(b"nodes").is_some());
+    assert!(reply.dict_find_string(b"nodes6").is_some());
+}
+
 /// Without a `want` list the node answers with its own family's key only,
 /// and a `want` for a family nobody serves yields no list at all
 /// (`get_foreign_node` returning null).

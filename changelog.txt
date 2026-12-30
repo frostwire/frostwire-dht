@@ -1,5 +1,7 @@
 UNRELEASED
 
+  - fix(node): repeating IPv4 or IPv6 in a query now triggers just one lookup per family.
+
   - security(traversal): announces and puts now go only to endpoints that
     supplied a token and use each endpoint's own token, even when two nodes
     claim the same ID. Breaking change for the next release (0.3.0):

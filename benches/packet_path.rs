@@ -12,6 +12,7 @@ use std::hint::black_box;
 
 use common::{Lookup, Server};
 use criterion::{criterion_group, criterion_main, Criterion, Throughput};
+use frostwire_dht::bencode::Entry;
 
 fn bench_queries(c: &mut Criterion) {
     let mut s = Server::new();
@@ -22,6 +23,13 @@ fn bench_queries(c: &mut Criterion) {
             "find_node",
             s.queries("find_node", |a| {
                 a.set("target", unknown.0);
+            }),
+        ),
+        (
+            "find_node_repeated_want",
+            s.queries("find_node", |a| {
+                a.set("target", unknown.0)
+                    .set("want", Entry::List(vec![Entry::from("n4"); 100]));
             }),
         ),
         (

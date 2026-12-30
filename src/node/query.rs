@@ -30,7 +30,7 @@ use crate::events::Event;
 use crate::item::{item_target_id, verify_mutable_item};
 use crate::kernels;
 use crate::msg::{
-    error_entry, verify_message, ErrorCode, KeyDesc, KeyFlags, Msg, Query, VerifyError, Want,
+    error_entry, verify_message, ErrorCode, KeyDesc, KeyFlags, Msg, Query, VerifyError,
 };
 use crate::net::{write_endpoint, write_nodes_entry, Protocol};
 use crate::node::counters::NodeCounters;
@@ -583,14 +583,11 @@ fn write_nodes_entries(
         reply.set(env.protocol.nodes_key(), nodes_entry(&own));
         return;
     };
-    for wanted in want.list_iter().filter(|w| w.kind() == NodeKind::Str) {
-        let Some(family) = std::str::from_utf8(wanted.string_value())
-            .ok()
-            .and_then(|s| s.parse::<Want>().ok())
-            .map(family_of)
-        else {
+    for family in [Protocol::V4, Protocol::V6] {
+        let key = family.want_key().as_bytes();
+        if !want.list_iter().any(|w| w.string_value() == key) {
             continue;
-        };
+        }
         let nodes = if family == env.protocol {
             Some(env.table.find_node(target, FindNodeOptions::NONE, 0))
         } else {
@@ -599,13 +596,6 @@ fn write_nodes_entries(
         if let Some(nodes) = nodes {
             reply.set(family.nodes_key(), nodes_entry(&nodes));
         }
-    }
-}
-
-fn family_of(w: Want) -> Protocol {
-    match w {
-        Want::N4 => Protocol::V4,
-        Want::N6 => Protocol::V6,
     }
 }
 
