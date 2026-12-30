@@ -57,10 +57,10 @@ pub enum Event {
         tag: u64,
     },
     /// The operation is complete: its results have all been delivered as
-    /// [`Event::Operation`]s. Every operation started on a `Dht` ends
-    /// exactly once, with this event or with
-    /// [`Event::OperationCancelled`]; nothing is tagged with its id
-    /// afterwards.
+    /// [`Event::Operation`]s.
+    /// When you drive the timers as described in [`Dht::start`](crate::tracker::Dht::start),
+    /// each operation ends exactly once with this event, [`Event::OperationCancelled`]
+    /// or [`Event::OperationRejected`]. No later event carries its id.
     OperationDone {
         /// The operation.
         op: OpId,

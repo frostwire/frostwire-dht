@@ -22,6 +22,35 @@
 //! The tokio driver in `driver` (feature `tokio-driver`) wraps exactly
 //! these calls; so does the in-memory network the simulation tests use.
 //!
+//! # Example
+//!
+//! Simulate a silent peer by discarding outgoing datagrams and advancing
+//! directly to each timer deadline.
+//!
+//! ```
+//! use frostwire_dht::{bencode::Entry, time::Time, tracker::Dht};
+//!
+//! let mut dht = Dht::builder(Default::default()).build();
+//! let now = Time::ZERO;
+//! dht.add_socket(([192, 0, 2, 1], 6881).into(), None, now);
+//! dht.start(now);
+//!
+//! let mut ping = Entry::dict();
+//! ping.set("q", "ping");
+//! let op = dht.direct_request(([192, 0, 2, 2], 6881).into(), ping, now);
+//!
+//! 'drive: loop {
+//!     while dht.poll_transmit().is_some() {}
+//!     let deadline = dht.next_timeout().expect("a started Dht has a timer");
+//!     dht.poll(deadline);
+//!     while let Some(event) = dht.poll_event() {
+//!         if event.op() == Some(op) && event.ends_operation() {
+//!             break 'drive;
+//!         }
+//!     }
+//! }
+//! ```
+//!
 //! # Differences from libtorrent
 //!
 //! * libtorrent's tracker is driven by asio deadline timers and a `send_fun`
@@ -721,6 +750,11 @@ impl Dht {
     /// node tries its own family's nodes first), then discards the state.
     /// Each node's bootstrap completion produces an
     /// [`Event::BootstrapDone`].
+    ///
+    /// Before you call `start` and after [`Dht::stop`], requests never time
+    /// out, so an operation waiting for a silent node stays pending. While
+    /// running, call [`Dht::poll`] at each [`Dht::next_timeout`] deadline.
+    /// [`Dht::shutdown`] cancels any remaining operations.
     pub fn start(&mut self, now: Time) {
         self.running = true;
         self.next_key_refresh = Some(now + KEY_REFRESH_INTERVAL);
@@ -752,6 +786,7 @@ impl Dht {
 
     /// Stops the timers (libtorrent `dht_tracker::stop`). Datagrams that
     /// arrive afterwards are still handled; queued output stays queued.
+    /// See [`Dht::start`] for how this affects pending operations.
     pub fn stop(&mut self) {
         self.running = false;
         self.next_key_refresh = None;

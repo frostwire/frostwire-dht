@@ -49,18 +49,20 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-Every operation completes: `lookup_peers` returns when the lookup finishes
+With `DhtHandle`, `lookup_peers` returns when the lookup finishes
 (its timeout is only an upper bound), `get_peers` returns a stream that ends
 with the lookup, `save_state` returns `None` after shutdown, `bootstrap` maps
 operation errors to `io::Error`, and `announce`, `bootstrap_endpoints`,
 `sample_infohashes`, `direct_request` and the BEP 44 calls return
 `Result<_, OpError>` (yielding `Err(OpError::Cancelled)` if the DHT shut down
-first). With the sans-IO `tracker::Dht` each
-operation returns an `OpId`; its results arrive as `Event::Operation { op,
-result }` and it ends exactly once with `Event::OperationDone { op }` (or
-`Event::OperationCancelled { op }` on shutdown or socket removal), so
-concurrent operations on one target never mix. Every queue is bounded: an
-operation that does not fit ends at once with `Event::OperationRejected`
+first).
+
+With the sans-IO `tracker::Dht`, each operation returns an `OpId` that tags
+its `Event::Operation` results so concurrent operations on one target never
+mix. If you drive the timers as described in [`Dht::start`], each operation
+ends exactly once with `Event::OperationDone`, `Event::OperationCancelled`
+(on shutdown or socket removal) or, if a queue is full, an immediate
+`Event::OperationRejected`
 (`OpError::QueueFull` through `DhtHandle`, whose calls return `Result<_,
 OpError>`). `direct_request` refuses a request that is not a dictionary with
 `OpError::InvalidRequest`.
@@ -69,10 +71,13 @@ OpError>`). `direct_request` refuses a request that is not a dictionary with
 salt and compare-and-swap through the data callback), `sample_infohashes`
 (BEP 51), `direct_request`, and `events()` for a stream of everything the
 node notices. To use another runtime, or none, drive `tracker::Dht` yourself:
-feed it `incoming_packet(socket, from, bytes, now)`, send what
+call `add_socket` and `start(now)`, then feed it
+`incoming_packet(socket, from, bytes, now)`, send what
 `poll_transmit()` yields, call `poll(now)` when `next_timeout()` says so,
 read `poll_event()`. `tests/sim_dht.rs` runs thousands of nodes this way in
 memory, deterministically.
+
+[`Dht::start`]: https://docs.rs/frostwire-dht/latest/frostwire_dht/tracker/struct.Dht.html#method.start
 
 `cargo test --release --features tokio-driver --test live -- --ignored
 --nocapture` checks interoperability against the real Mainline DHT.
