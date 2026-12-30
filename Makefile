@@ -44,8 +44,9 @@ build: ## Build the crate in release mode, then sweep stale artifacts
 	${CARGO_CMD} build --release
 	$(if $(SWEEP),$(SWEEP) --file)
 
-# Full release process (ensures everything runs in the correct order)
-release: fmt check clippy build test doc ## Perform a full release (fmt, check, clippy, build, test, doc)
+release: ## Plan the release of VERSION on every channel; GO=1 does the steps that are left
+	@test -n "$(VERSION)" || (echo "usage: make release VERSION=0.3.0 [GO=1]"; exit 2)
+	python3 scripts/release.py --version $(VERSION) $(if $(GO),--go) $(if $(CARD),--card)
 
 # What CI runs: verifies formatting instead of rewriting it
 ci: fmt-check check clippy test doc parity-check ## Verification-only pipeline (no source rewrites)
