@@ -314,7 +314,7 @@ fn trim_results<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>) {
             debug_assert!(a.invoke_count > 0);
             a.invoke_count -= 1;
             if f.contains(ObserverFlags::SHORT_TIMEOUT) {
-                restore_branch_factor(a, ctx.settings.search_branching);
+                restore_branch_factor(a, ctx.settings.branch_factor());
             }
         }
         ctx.rpc.observers.release(oid);
@@ -402,7 +402,7 @@ pub fn base_start<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>) {
 /// Takes the branch factor from the settings (libtorrent `init`).
 pub fn init<T: Traversal + ?Sized>(t: &mut T, ctx: &NodeCtx<'_>) {
     let a = t.algo_mut();
-    a.branch_factor = ctx.settings.search_branching;
+    a.branch_factor = ctx.settings.branch_factor();
     a.initialized = true;
 }
 
@@ -480,7 +480,7 @@ pub fn base_done<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>) {
             == ObserverFlags::QUERIED | ObserverFlags::SHORT_TIMEOUT;
         if outstanding_short {
             let a = t.algo_mut();
-            restore_branch_factor(a, ctx.settings.search_branching);
+            restore_branch_factor(a, ctx.settings.branch_factor());
         }
         if f & (ObserverFlags::QUERIED | ObserverFlags::FAILED) == ObserverFlags::QUERIED {
             // Flag in-flight requests done so that a late reply or timeout
@@ -507,7 +507,7 @@ pub fn finished<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>, oid: Ob
     let a = t.algo_mut();
     // We raised the branch factor when the short timeout fired; give it back.
     if had_short_timeout {
-        restore_branch_factor(a, ctx.settings.search_branching);
+        restore_branch_factor(a, ctx.settings.branch_factor());
     }
     a.responses += 1;
     debug_assert!(a.invoke_count > 0);
@@ -579,7 +579,7 @@ pub fn failed<T: Traversal + ?Sized>(
     }
     if should_restore {
         let a = t.algo_mut();
-        restore_branch_factor(a, ctx.settings.search_branching);
+        restore_branch_factor(a, ctx.settings.branch_factor());
     }
     if add_requests(t, ctx) {
         t.done(ctx);

@@ -293,7 +293,7 @@ impl Node {
     /// The search branching factor (`node::branch_factor`).
     #[must_use]
     pub fn branch_factor(&self) -> i32 {
-        self.settings.search_branching
+        self.settings.branch_factor()
     }
 
     /// Builds the [`NodeCtx`] the traversals need and runs `f` with it and

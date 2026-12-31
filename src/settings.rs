@@ -29,6 +29,7 @@ pub struct DhtSettings {
     /// Max peers in a `get_peers` response. Default 100.
     pub max_peers_reply: i32,
     /// Concurrent requests per lookup ("alpha" in the Kademlia paper).
+    /// Lookups clamp this to `1..=127`. Saved settings retain the original value.
     /// Default 5.
     pub search_branching: i32,
     /// Failed contacts before a node is dropped from the routing table even
@@ -88,6 +89,12 @@ pub struct DhtSettings {
     /// An unverified newcomer cannot split a bucket or displace a verified
     /// node that answered its last request, even in the replacement cache.
     pub prefer_verified_node_ids: bool,
+}
+
+impl DhtSettings {
+    pub(crate) fn branch_factor(&self) -> i32 {
+        self.search_branching.clamp(1, 127)
+    }
 }
 
 impl Default for DhtSettings {

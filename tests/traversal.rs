@@ -663,6 +663,32 @@ fn test_lookup_respects_branch_factor() {
     assert_eq!(w.sock.sent[0].0, nodes[2].1);
 }
 
+/// Nonpositive branching still lets a lookup query one node at a time.
+#[test]
+fn test_nonpositive_search_branching() {
+    for branching in [0, -1] {
+        let (mut w, nodes) = lookup_world(3);
+        w.settings.search_branching = branching;
+        start_get_peers(&mut w, node_id(0), AnnounceFlags::EMPTY);
+        assert_eq!(w.sock.sent.len(), 1, "search_branching = {branching}");
+        let request = w.take_packet(nodes[0].1).expect("closest node queried");
+        assert_eq!(status(&mut w)[0].branch_factor, 1);
+
+        w.respond(&request, nodes[0].1, &MsgArgs::new().nid(&nodes[0].0));
+        assert_eq!(w.sock.sent.len(), 1);
+        assert_eq!(w.sock.sent[0].0, nodes[1].1);
+    }
+}
+
+/// Lookup status reports the effective upper limit.
+#[test]
+fn test_search_branching_upper_bound() {
+    let (mut w, _) = lookup_world(3);
+    w.settings.search_branching = 1000;
+    start_get_peers(&mut w, node_id(0), AnnounceFlags::EMPTY);
+    assert_eq!(status(&mut w)[0].branch_factor, 127);
+}
+
 /// After the short timeout a request keeps its slot and the branch factor
 /// grows, so another node is asked, without penalizing the routing table
 /// (only the final timeout counts as a failure; libtorrent `fe14437e8`).

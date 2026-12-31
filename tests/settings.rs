@@ -35,7 +35,7 @@ fn test_defaults_match_libtorrent() {
 fn test_settings_roundtrip() {
     let s = DhtSettings {
         max_peers_reply: 7,
-        search_branching: 9,
+        search_branching: 0,
         restrict_routing_ips: false,
         read_only: true,
         item_lifetime: 3600,
