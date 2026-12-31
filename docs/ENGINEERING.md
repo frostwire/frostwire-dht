@@ -23,10 +23,10 @@ Rules the workflows follow:
   do the same thing on your laptop and on the runner. If you change what a job
   does, you change the `Makefile` or a script. The Windows job runs the Cargo
   command from `make test` directly so it can run without Make.
-- **Actions are pinned by major version** (`actions/checkout@v7`,
-  `taiki-e/install-action@v2`) and tools by exact version (`cargo-deny@0.20.2`,
-  `cargo-fuzz 0.13.2`). Dependabot opens a pull request when a newer action
-  exists.
+- **Pin third-party actions to a full 40-character commit SHA** and add
+  `# vX.Y.Z` for the release. GitHub's own actions (`actions/*`) use major
+  versions. Local actions use relative paths (`./`). Pin tools by exact
+  version (`cargo-deny@0.20.2`, `cargo-fuzz 0.13.2`).
 - **No secrets.** Every workflow runs with `contents: read` (bench also reads
   `actions` to fetch the previous baseline). Nothing pushes to the repository;
   a person commits corpora and baselines.
@@ -39,7 +39,7 @@ Rules the workflows follow:
 
 | Job | Command | Needs |
 |---|---|---|
-| Format, check, clippy, tests, docs, parity | `make ci` (or one of `make fmt-check`, `check`, `clippy`, `test`, `doc`, `parity-check`) | stable Rust, Python 3 |
+| Action pins, format, check, clippy, tests, docs, parity | `make ci` (or one of `make actions-check`, `fmt-check`, `check`, `clippy`, `test`, `doc`, `parity-check`) | stable Rust, Python 3, Ruby (Psych) |
 | Windows tests (including the UDP driver) | `cargo test --release --all-features --locked` | stable Rust on Windows |
 | Regenerate parity ledger & README badge | `make parity LIBTORRENT_DIR=...` | Python 3, libtorrent `RC_2_1` checkout |
 | MSRV | `make msrv` | `rustup toolchain install 1.88` |
@@ -87,9 +87,9 @@ There are no advisory `ignore` entries: the dependency tree (`crc32c`,
 `tokio-driver`) has no findings. When one appears, an entry needs the advisory
 id and the reason it cannot hurt us.
 
-**Dependabot** opens weekly pull requests for Cargo (the crate and `fuzz/`) and
-for GitHub Actions, grouping minor and patch updates. Every one runs the full
-CI before anyone merges it.
+**Dependabot** checks Cargo weekly (the crate and `fuzz/`), grouping minor
+and patch updates. It groups GitHub Actions version updates from workflows
+and shared actions into one monthly pull request.
 
 ## Coverage
 

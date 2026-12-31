@@ -43,12 +43,12 @@ jobs:
       # (about 0.9 GB: the pinned rustc capture driver, Lean 4 and the
       # prebuilt proof libraries), both keyed by the pinned version.
       - name: Cache cargo-anneal
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/cargo-anneal
           key: cargo-anneal-${{ steps.anneal.outputs.version }}
       - name: Cache the Anneal toolchain
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cache/anneal
           key: anneal-toolchain-${{ steps.anneal.outputs.version }}

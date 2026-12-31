@@ -1,6 +1,3 @@
-# Weekly pull requests for Cargo dependencies and for the actions used by the
-# workflows. Updates arrive as pull requests and run the full CI before anyone
-# merges them. See docs/ENGINEERING.md.
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -30,6 +27,11 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - "/.github/actions/*"
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      all-actions:
+        patterns: ["*"]

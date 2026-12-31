@@ -1,6 +1,6 @@
 # Makefile
 # Sections below: build and verify, dependencies and coverage, benchmarks, soak, fuzzing.
-.PHONY: build release clean fmt fmt-check check test doc help tasks clippy publish publish-dry-run ci parity parity-check msrv min-versions deny clippy-security coverage coverage-branch coverage-open bench bench-json bench-baseline bench-compare soak fuzz-build fuzz-targets fuzz-replay fuzz fuzz-cmin verify
+.PHONY: build release clean fmt fmt-check check test doc help tasks clippy publish publish-dry-run ci actions-check parity parity-check msrv min-versions deny clippy-security coverage coverage-branch coverage-open bench bench-json bench-baseline bench-compare soak fuzz-build fuzz-targets fuzz-replay fuzz fuzz-cmin verify
 
 default: help
 CARGO_CMD=/usr/bin/env cargo
@@ -49,7 +49,11 @@ release: ## Plan the release of VERSION on every channel; GO=1 does the steps th
 	python3 scripts/release.py --version $(VERSION) $(if $(GO),--go) $(if $(CARD),--card)
 
 # What CI runs: verifies formatting instead of rewriting it
-ci: fmt-check check clippy test doc parity-check ## Verification-only pipeline (no source rewrites)
+ci: actions-check fmt-check check clippy test doc parity-check ## Verification-only pipeline (no source rewrites)
+
+actions-check: ## Check third-party GitHub Actions pins
+	ruby scripts/check_actions.rb
+	sh scripts/tests/check_actions.sh
 
 # LibTorrent RC_2_1 DHT parity ledger (docs/PARITY.md, docs/parity-*.tsv, README.md).
 LIBTORRENT_DIR?=../rlibtorrent/vendor/libtorrent
