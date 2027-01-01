@@ -609,6 +609,7 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 
 | libtorrent | what | tests |
 |---|---|---|
+| [#9420](https://github.com/arvidn/libtorrent/pull/9420) (`RC_2_0`) | Compare sequence numbers only among found mutable items across sockets. Keep the requested key and salt when all sockets miss. | `test_dual_stack_get_keeps_the_found_item`, `test_dual_stack_get_keeps_the_key_and_salt` |
 | [#9504](https://github.com/arvidn/libtorrent/pull/9504) (`RC_2_0`) | clamp the lookup branch factor to `1..=127` while preserving saved settings. The separate in-flight cap is unnecessary with `i32` counters and a 100-entry result list. | `test_nonpositive_search_branching`, `test_search_branching_upper_bound`, `test_settings_roundtrip` |
 | `524e81491`, `44be46ba0`, `e11d3df40` (master, [#9470](https://github.com/arvidn/libtorrent/pull/9470), Arvid Norberg, BSD-3-Clause) | restrict node and peer referrals in both directions, including scrape filters (ANT-2026-6KX0BF0V) | `global_addresses`, `valid_referrals`, `referral_scope_in_replies`, `referral_scope_in_find_node`, `referral_scope_in_storage` |
 | `3649dd362` (master, #9455) | protect verified responders from unverified newcomers in live buckets and replacement caches when `prefer_verified_node_ids` is on | `unverified_node_keeps_verified_responders`, `unverified_node_is_cached_without_splitting`, `unverified_node_is_refused_by_full_verified_cache` |

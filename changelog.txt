@@ -1,5 +1,9 @@
 Unreleased
 
+  - fix(tracker): a mutable lookup keeps the newest value found on IPv4 or
+    IPv6 even if the other network finds nothing. If both miss, the empty
+    result keeps the requested key and salt.
+
   - fix(tracker): new sockets use the configured bootstrap routers even
     after all previous sockets have been removed.
 

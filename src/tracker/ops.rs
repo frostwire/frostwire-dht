@@ -492,12 +492,11 @@ impl Aggregator {
                 g.active = g.active.saturating_sub(1);
             }
             let last = authoritative && g.active == 0;
-            let better = (g.best.is_empty() && !item.is_empty()) || g.best.seq() < item.seq();
-            if better {
+            let better = !item.is_empty() && (g.best.is_empty() || g.best.seq() < item.seq());
+            // A miss carries the requested key and salt, even when every node misses.
+            if better || g.best.is_empty() {
                 g.best = item;
             }
-            // libtorrent passes the last node's item on the final callback;
-            // the best one found is what a caller wants there.
             if better || last {
                 for op in &g.ops {
                     out.push_back(tagged(

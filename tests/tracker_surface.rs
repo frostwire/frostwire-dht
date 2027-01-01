@@ -442,6 +442,95 @@ fn answer(dht: &mut Dht, socket: SocketId, (tid, from): &(Vec<u8>, SocketAddr), 
     assert!(dht.incoming_packet(socket, *from, &msg.encode(), at));
 }
 
+fn answer_mutable(
+    dht: &mut Dht,
+    socket: SocketId,
+    (tid, peer): &(Vec<u8>, SocketAddr),
+    item: &Item,
+) {
+    let mut r = Entry::dict();
+    r.set("id", [9u8; 20]);
+    if !item.is_empty() {
+        r.set("v", item.value().clone())
+            .set("k", item.pk().0)
+            .set("sig", item.sig().0)
+            .set("seq", item.seq().0);
+    }
+    let mut msg = Entry::dict();
+    msg.set("y", "r").set("t", tid.as_slice()).set("r", r);
+    assert!(dht.incoming_packet(socket, *peer, &msg.encode(), now()));
+}
+
+fn dual_stack_get(v4_item: &Item, v6_item: &Item, v6_first: bool) -> Item {
+    let (mut dht, v4) = dht();
+    let v6 = dht.add_socket(ep("2001:db8::1", 6881), None, now());
+    let mut peers = [
+        (v4, ep("5.5.5.5", 6881), v4_item),
+        (v6, ep("2001:db8:1::2", 6881), v6_item),
+    ];
+    for (socket, peer, _) in peers {
+        dht.node_mut(socket).expect("node").table_mut().node_seen(
+            Sha1Hash([9; 20]),
+            peer,
+            10,
+            now(),
+        );
+    }
+    let op = dht.get_mutable_item(*v4_item.pk(), v4_item.salt(), now());
+    let requests = queries(&mut dht, "get");
+    if v6_first {
+        peers.reverse();
+    }
+    for (socket, peer, item) in peers {
+        let request = requests.iter().find(|(_, to)| *to == peer).expect("get");
+        answer_mutable(&mut dht, socket, request, item);
+    }
+
+    let mut results = dht.drain_events().into_iter().filter_map(|event| {
+        if let Event::Operation { op: id, result } = event {
+            if let Event::GetItemDone {
+                item,
+                authoritative: true,
+                ..
+            } = *result
+            {
+                assert_eq!(id, op);
+                return Some(item);
+            }
+        }
+        None
+    });
+    let item = results.next().expect("authoritative item");
+    assert!(results.next().is_none());
+    item
+}
+
+/// A miss on IPv6 cannot displace a signed IPv4 value with a negative sequence.
+#[test]
+fn test_dual_stack_get_keeps_the_found_item() {
+    let (pk, sk) = keys();
+    let miss = Item::for_key(pk, b"salt");
+    let found = Item::signed(Entry::from("m"), miss.salt(), SequenceNumber(-1), &pk, &sk)
+        .expect("small item");
+    let newer = Item::signed(Entry::from("n"), miss.salt(), SequenceNumber(2), &pk, &sk)
+        .expect("small item");
+    for v6_first in [true, false] {
+        assert_eq!(dual_stack_get(&found, &newer, v6_first), newer);
+        assert_eq!(
+            dual_stack_get(&found, &miss, v6_first),
+            found,
+            "v6_first={v6_first}"
+        );
+    }
+}
+
+/// When both sockets miss, the empty result identifies the requested item.
+#[test]
+fn test_dual_stack_get_keeps_the_key_and_salt() {
+    let miss = Item::for_key(keys().0, b"salt");
+    assert_eq!(dual_stack_get(&miss, &miss, false), miss);
+}
+
 /// A put whose data callback leaves an item of another target (nothing at
 /// all, or the wrong salt) still completes, reports the slot it was started
 /// for, and frees the slot for the put queued behind it.
@@ -613,27 +702,13 @@ fn test_gets_of_two_kinds_sharing_a_target_do_not_mix() {
 
         let item =
             Item::signed(Entry::from("m"), b"", SequenceNumber(1), &pk, &sk).expect("small item");
-        let answer_mutable = |dht: &mut Dht| {
-            let mut r = Entry::dict();
-            r.set("id", [9u8; 20]);
-            if found {
-                r.set("v", "m")
-                    .set("k", pk.0)
-                    .set("sig", item.sig().0)
-                    .set("seq", 1i64);
-            }
-            let mut msg = Entry::dict();
-            msg.set("y", "r")
-                .set("t", mutable_lookup[0].0.as_slice())
-                .set("r", r);
-            assert!(dht.incoming_packet(v4, mutable_lookup[0].1, &msg.encode(), now()));
-        };
+        let reply = if found { item } else { Item::for_key(pk, b"") };
 
         let mut events = Vec::new();
         for first in [true, false] {
             let is_mutable = first == mutable_answers_first;
             if is_mutable {
-                answer_mutable(&mut dht);
+                answer_mutable(&mut dht, v4, &mutable_lookup[0], &reply);
             } else {
                 answer(&mut dht, v4, &immutable_lookup[0], now());
             }
