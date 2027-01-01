@@ -65,7 +65,7 @@
 //! * Every outgoing message carries a `v` client tag; libtorrent's is
 //!   `LT` plus its version, ours is [`CLIENT_VERSION`].
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -393,6 +393,7 @@ impl DhtBuilder {
             running: false,
             next_key_refresh: None,
             next_refresh: None,
+            routers: BTreeSet::new(),
             ip_filter: None,
             hook: None,
             counters: TrackerCounters::default(),
@@ -450,6 +451,7 @@ pub struct Dht {
     running: bool,
     next_key_refresh: Option<Time>,
     next_refresh: Option<Time>,
+    routers: BTreeSet<SocketAddr>,
     ip_filter: Option<Arc<IpFilterFn>>,
     hook: Option<Box<RequestHookFn>>,
     counters: TrackerCounters,
@@ -571,8 +573,9 @@ impl Dht {
     /// `local` is the bound address (its family decides the node's);
     /// `external` the externally visible address if known, which seeds the
     /// BEP 42 node ID. A node ID saved for `local`'s address in the state
-    /// is reused when valid. If the tracker is running the node starts
-    /// right away, bootstrapping from the routing-table seeds only.
+    /// is reused when valid. The node inherits all routers configured with
+    /// [`Self::add_router_node`] before its first bootstrap. If the tracker
+    /// is running, the node bootstraps immediately.
     pub fn add_socket(
         &mut self,
         local: SocketAddr,
@@ -595,6 +598,9 @@ impl Dht {
             &mut *self.rng,
         );
         node.table_mut().set_ip_filter(self.ip_filter.clone());
+        for &router in &self.routers {
+            node.add_router_node(router);
+        }
         self.sockets.push(SocketInfo {
             id,
             local,
@@ -976,9 +982,11 @@ impl Dht {
     // operations
     // ------------------------------------------------------------------
 
-    /// Adds a router (bootstrap) node to every table (libtorrent
-    /// `add_router_node`). Routers are queried by lookups but never kept.
+    /// Configures a bootstrap router for all current and future sockets
+    /// (libtorrent `add_router_node`). Removing the last socket preserves
+    /// the router. Lookups query it, but it is not added to a bucket.
     pub fn add_router_node(&mut self, router: SocketAddr) {
+        self.routers.insert(router);
         for slot in &mut self.nodes {
             if let Some(n) = slot.node.as_mut() {
                 n.add_router_node(router);

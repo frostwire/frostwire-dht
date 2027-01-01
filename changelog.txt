@@ -1,5 +1,8 @@
 Unreleased
 
+  - fix(tracker): new sockets use the configured bootstrap routers even
+    after all previous sockets have been removed.
+
   - fix(traversal): zero or negative search_branching now queries one node at
     a time instead of skipping the lookup. Values above 127 count as 127.
 

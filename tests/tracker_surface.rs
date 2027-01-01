@@ -27,13 +27,66 @@ fn now() -> Time {
     Time::ZERO + Duration::from_secs(1_000)
 }
 
+fn empty_dht() -> Dht {
+    Dht::builder(DhtSettings::default())
+        .rng(Box::new(TestRng::new(7)))
+        .build()
+}
+
 /// A tracker with one IPv4 socket at 10.0.0.1:6881.
 fn dht() -> (Dht, SocketId) {
-    let mut dht = Dht::builder(DhtSettings::default())
-        .rng(Box::new(TestRng::new(7)))
-        .build();
+    let mut dht = empty_dht();
     let socket = dht.add_socket(ep("10.0.0.1", 6881), None, now());
     (dht, socket)
+}
+
+fn assert_router_bootstrap(dht: &mut Dht, socket: SocketId, router: SocketAddr) {
+    let d = dht
+        .poll_transmit()
+        .expect("expected a bootstrap request to the router");
+    assert_eq!(d.socket, socket);
+    assert_eq!(d.to, router);
+    let msg = decode(&d.payload).expect("bootstrap query");
+    let args = msg.dict_find_dict(b"a").expect("query arguments");
+    assert_eq!(args.dict_find_int_value(b"bs", -1), 1);
+}
+
+fn running_with_router(router: SocketAddr) -> (Dht, SocketId) {
+    let (mut dht, socket) = dht();
+    dht.add_router_node(router);
+    dht.start(now());
+    queued(&mut dht);
+    (dht, socket)
+}
+
+/// Removing the last socket preserves the router for its replacement.
+#[test]
+fn test_router_survives_last_socket_removal() {
+    let router = ep("10.9.9.9", 6881);
+    let (mut dht, old) = running_with_router(router);
+    dht.remove_socket(old);
+    let new = dht.add_socket(ep("10.0.0.2", 6881), None, now());
+    assert_router_bootstrap(&mut dht, new, router);
+}
+
+/// A router configured before the first socket is queried at startup.
+#[test]
+fn test_router_before_first_socket() {
+    let mut dht = empty_dht();
+    let router = ep("10.9.9.9", 6881);
+    dht.add_router_node(router);
+    let socket = dht.add_socket(ep("10.0.0.1", 6881), None, now());
+    dht.start(now());
+    assert_router_bootstrap(&mut dht, socket, router);
+}
+
+/// A second socket bootstraps through the router while the first stays active.
+#[test]
+fn test_router_on_second_socket() {
+    let router = ep("10.9.9.9", 6881);
+    let (mut dht, _) = running_with_router(router);
+    let second = dht.add_socket(ep("10.0.0.2", 6881), None, now());
+    assert_router_bootstrap(&mut dht, second, router);
 }
 
 /// The bytes of everything queued for sending.
