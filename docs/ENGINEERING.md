@@ -184,14 +184,15 @@ One run, Monday 05:11 UTC, four jobs. Findings are in the job summaries.
    the full lockfile, including entries cargo never builds).
 2. **lints**: `make clippy-security` on shipped code (`--lib`, not tests).
    - *Gate*, clean today and also run per push/PR in `ci.yml`'s `verify` job:
-     `clippy::unwrap_used`, `todo`, `unimplemented`, `dbg_macro`, `mem_forget`
-     are denied.
-   - *Report*, not clean today (counts at `e4378cf`): `arithmetic_side_effects`
-     220, `indexing_slicing` 146, `expect_used` 29, `panic` 3. They are listed per
-     file in the summary. They are not gated because they are mostly
-     intentional: bounds are checked on the line above, counters cannot
-     overflow in a process lifetime, and the `expect`s and `panic!`s are mostly
-     invariants of constants and of data the same function just built. The
+     Clippy denies `unwrap_used`, `todo`, `unimplemented`, `dbg_macro`,
+     `mem_forget`, `panic` and `unreachable`. Three `Entry` methods (`dict_mut`,
+     `push` and `encode_with`) use `#[expect(clippy::panic)]` for caller errors.
+     Clippy reports an unfulfilled expectation if the panic goes away.
+   - *Report* (counts at `911a102`): `arithmetic_side_effects` 230,
+     `indexing_slicing` 146, `expect_used` 32. The summary lists findings by
+     file. Many are intentional. Bounds are checked before indexing, counters
+     cannot overflow in a process lifetime, and most `expect`s check invariants
+     of constants or data the same function just built. The
      arithmetic and indexing counts are high because the crate is a port of
      libtorrent's bit-twiddling Kademlia code (IDs, distances, buckets). Burn them down file by file and move a lint
      into the gate when its count reaches zero.

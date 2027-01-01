@@ -2,8 +2,7 @@ name: security
 
 # The weekly security review, one run with four parts:
 #   audit   dependency policy plus a full-lockfile `cargo audit` report
-#   lints   unwrap/todo/dbg gate and the report-only panic, indexing and
-#           arithmetic lints on shipped code (`make clippy-security`)
+#   lints   library security gate and report (`make clippy-security`)
 #   unsafe  an inventory of `unsafe` in the dependency tree (cargo geiger);
 #           our own crate is `#![forbid(unsafe_code)]`, enforced by the compiler
 #   fuzz    a longer pass over every fuzz target (fuzz.yml)

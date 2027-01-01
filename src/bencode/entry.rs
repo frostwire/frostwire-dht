@@ -75,16 +75,27 @@ impl Entry {
     /// Panics if `self` is already a defined non-dictionary value; that is a
     /// programming error (libtorrent asserts and throws the same way).
     pub fn set(&mut self, key: impl AsRef<[u8]>, value: impl Into<Entry>) -> &mut Self {
+        self.dict_mut().insert(key.as_ref().to_vec(), value.into());
+        self
+    }
+
+    /// Returns the dictionary, creating it if this entry is undefined.
+    ///
+    /// # Panics
+    ///
+    /// Panics if this entry is a defined non-dictionary value.
+    #[expect(
+        clippy::panic,
+        reason = "setting a key on a non-dictionary is a caller error"
+    )]
+    pub(crate) fn dict_mut(&mut self) -> &mut BTreeMap<Vec<u8>, Entry> {
         if matches!(self, Self::Undefined) {
             *self = Self::dict();
         }
         match self {
-            Self::Dict(map) => {
-                map.insert(key.as_ref().to_vec(), value.into());
-            }
+            Self::Dict(map) => map,
             other => panic!("Entry::set on a non-dictionary: {other:?}"),
         }
-        self
     }
 
     /// Appends `value`, turning an [`Entry::Undefined`] into a list first
@@ -93,6 +104,7 @@ impl Entry {
     /// # Panics
     ///
     /// Panics if `self` is already a defined non-list value.
+    #[expect(clippy::panic, reason = "pushing onto a non-list is a caller error")]
     pub fn push(&mut self, value: impl Into<Entry>) -> &mut Self {
         if matches!(self, Self::Undefined) {
             *self = Self::list();
@@ -199,6 +211,10 @@ impl Entry {
     ///
     /// Panics if `self` is a defined non-dictionary value, like
     /// [`Entry::set`].
+    #[expect(
+        clippy::panic,
+        reason = "adding a key to a non-dictionary is a caller error"
+    )]
     pub(crate) fn encode_with(&self, key: &[u8], value: &[u8]) -> Vec<u8> {
         let empty = BTreeMap::new();
         let map = match self {

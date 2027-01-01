@@ -16,10 +16,10 @@ COVERAGE_MIN?=90
 # Files the gate leaves out (docs/ENGINEERING.md says why): none yet, so the pattern matches nothing.
 COVERAGE_IGNORE=^$$
 COVERAGE_DIR=target/coverage
-# Security-relevant clippy lints on shipped code (lib and bins, not tests). SECURITY_DENY is
-# clean today and gates; SECURITY_REPORT has findings and is only reported (docs/ENGINEERING.md).
-SECURITY_DENY=-D clippy::unwrap_used -D clippy::todo -D clippy::unimplemented -D clippy::dbg_macro -D clippy::mem_forget
-SECURITY_REPORT=-W clippy::expect_used -W clippy::panic -W clippy::indexing_slicing -W clippy::arithmetic_side_effects
+# SECURITY_DENY gates the library. SECURITY_REPORT feeds the weekly summary
+# without failing CI (docs/ENGINEERING.md).
+SECURITY_DENY=-D clippy::unwrap_used -D clippy::todo -D clippy::unimplemented -D clippy::dbg_macro -D clippy::mem_forget -D clippy::panic -D clippy::unreachable
+SECURITY_REPORT=-W clippy::expect_used -W clippy::indexing_slicing -W clippy::arithmetic_side_effects
 # Benchmarks: where results go, the regression threshold in percent (shared CI runners are
 # noisy, so it is wide; docs/ENGINEERING.md, "Benchmarks"), and extra Criterion arguments.
 BENCH_DIR=target/bench
@@ -91,7 +91,7 @@ min-versions: ## Build with the lowest dependency versions Cargo.toml accepts an
 	./scripts/min_versions.sh
 
 # RUSTFLAGS is cleared so CI's `-D warnings` does not turn the report lints into errors.
-clippy-security: ## Gate on unwrap/todo/dbg lints in shipped code; report panics, indexing, arithmetic
+clippy-security: ## Gate library panics, unreachable, unwrap and other security lints. Report expect, indexing and arithmetic
 	RUSTFLAGS= ${CARGO_CMD} clippy --release --lib --all-features --locked -- $(SECURITY_DENY)
 	mkdir -p target
 	RUSTFLAGS= ${CARGO_CMD} clippy --release --lib --all-features --locked --message-format=json -- $(SECURITY_REPORT) > target/clippy-report.json

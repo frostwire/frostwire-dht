@@ -224,17 +224,6 @@ impl RpcManager {
     }
 }
 
-/// The `a` dictionary of a request, created if absent.
-fn args_mut(e: &mut Entry) -> &mut Entry {
-    if matches!(e, Entry::Undefined) {
-        *e = Entry::dict();
-    }
-    match e {
-        Entry::Dict(map) => map.entry(b"a".to_vec()).or_insert_with(Entry::dict),
-        other => panic!("a query must be a dictionary, got {other:?}"),
-    }
-}
-
 impl NodeCtx<'_> {
     /// Sends the query `e` to `target` and, if it went out, tracks `obs`
     /// until a response or a timeout (libtorrent `rpc_manager::invoke`).
@@ -260,7 +249,10 @@ impl NodeCtx<'_> {
         let native = self.native_address(target.ip());
         let want = self.protocol.want_key();
         {
-            let args = args_mut(&mut e);
+            let args = e
+                .dict_mut()
+                .entry(b"a".to_vec())
+                .or_insert_with(Entry::dict);
             self.rpc.add_our_id(args);
             if !native {
                 args.set("want", Entry::List(vec![Entry::from(want)]));
