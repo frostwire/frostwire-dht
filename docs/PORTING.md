@@ -118,6 +118,11 @@ pub fn replace_node_impl(e: &NodeEntry, b: &mut [NodeEntry], ips: &mut IpSet, bu
                          bucket_size_limit: usize, last_bucket: bool) -> AddNodeStatus;
 ```
 
+Unlike libtorrent RC_2_1, which limits peers per IPv6 `/56` only,
+`DefaultStorage` also limits each IPv4 address to 16 peers per info-hash.
+One host can announce many ports with the same write token. Users sharing
+an IPv4 address through carrier NAT or a VPN share those 16 slots.
+
 A libtorrent bug found by WP3: `dht_storage.cpp` (lines 279 and 629,
 `aux::random(candidates--) > to_pick`) draws from the inclusive range
 `0..=candidates`, so a peer or info-hash is picked with probability

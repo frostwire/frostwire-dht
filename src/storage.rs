@@ -27,11 +27,14 @@
 //!
 //! # What is bounded
 //!
-//! A DHT node stores data for strangers, so every collection has a cap:
-//! `max_torrents` torrents, `max_peers` peers per torrent, `max_dht_items`
-//! items of each kind, at most 16 IPv6 peers per `/56` and info-hash, peer
-//! names of at most 100 bytes. Hitting a cap drops (peers, torrents) or
-//! evicts the least valuable entry (items) and never fails.
+//! [`DefaultStorage`] stores up to `max_torrents` torrents, 100 bytes per
+//! torrent name and `max_dht_items` items of each kind. For each torrent,
+//! `max_peers` applies separately to IPv4 and IPv6.
+//!
+//! Each torrent keeps at most 16 peers per IPv4 address or IPv6 `/56`.
+//! Even at `max_peers`, a new endpoint in a full group replaces the peer
+//! with the earliest announce timestamp. On a tie, storage evicts the first
+//! endpoint in IP and port order. Refreshing a stored endpoint evicts nothing.
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
@@ -61,9 +64,9 @@ const MIN_ITEM_LIFETIME: Duration = Duration::from_secs(120 * 60);
 /// the header comment of `announce_peer` says 50, the code says 100).
 const MAX_NAME_LEN: usize = 100;
 
-/// Max IPv6 peers per info-hash from one `/56`: the write token only proves
-/// the announcer can receive at its address, and one host can receive on
-/// every address of its prefix.
+/// Maximum peers per info-hash from one IPv4 address or IPv6 `/56`.
+/// A write token proves reachability at an IP address. One host can claim
+/// any port and may control every IPv6 address in its prefix.
 const MAX_PEERS_PER_PREFIX: usize = 16;
 
 /// Upper bound of the BEP 51 `interval` field, in seconds.
@@ -563,15 +566,13 @@ impl DefaultStorage {
     }
 }
 
-/// The index range of the run of IPv6 peers sharing the `/56` of `prefix`
-/// around `pos` in the sorted list `peers`.
-///
-/// `peers` is sorted by address, so the entries of one prefix are
-/// contiguous and surround the insertion point (libtorrent `prefix_run`).
-fn prefix_run(peers: &[PeerEntry], pos: usize, prefix: &[u8; 16]) -> std::ops::Range<usize> {
-    let same = |p: &PeerEntry| match p.addr.ip() {
-        IpAddr::V6(a) => a.octets()[..7] == prefix[..7],
-        IpAddr::V4(_) => false,
+/// Sorting by IP then port puts all peers sharing an IPv4 address or IPv6
+/// `/56` next to the insertion point (libtorrent `prefix_run`).
+fn prefix_run(peers: &[PeerEntry], pos: usize, ip: IpAddr) -> std::ops::Range<usize> {
+    let same = |p: &PeerEntry| match (p.addr.ip(), ip) {
+        (IpAddr::V4(a), IpAddr::V4(b)) => a == b,
+        (IpAddr::V6(a), IpAddr::V6(b)) => a.octets()[..7] == b.octets()[..7],
+        _ => false,
     };
     let first = peers[..pos]
         .iter()
@@ -686,23 +687,21 @@ impl DhtStorage for DefaultStorage {
             peersv[i] = peer;
             return;
         }
-        if let IpAddr::V6(a) = endpoint.ip() {
-            let run = prefix_run(peersv, i, &a.octets());
-            if run.len() >= MAX_PEERS_PER_PREFIX {
-                // Replace rather than drop, so a peer in a contested prefix
-                // can still get in. The list doesn't grow, so `max_peers`
-                // does not apply. The new entry belongs within the run, so
-                // sorting the run restores the order.
-                let oldest = run.start
-                    + peersv[run.clone()]
-                        .iter()
-                        .enumerate()
-                        .min_by_key(|(_, p)| p.added)
-                        .map_or(0, |(k, _)| k);
-                peersv[oldest] = peer;
-                peersv[run].sort_unstable_by_key(|p| p.addr);
-                return;
-            }
+        let run = prefix_run(peersv, i, endpoint.ip());
+        if run.len() >= MAX_PEERS_PER_PREFIX {
+            // Replace rather than drop, so a peer in a contested prefix
+            // can still get in. The list doesn't grow, so `max_peers`
+            // does not apply. The new entry belongs within the run, so
+            // sorting the run restores the order.
+            let oldest = run.start
+                + peersv[run.clone()]
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, p)| p.added)
+                    .map_or(0, |(k, _)| k);
+            peersv[oldest] = peer;
+            peersv[run].sort_unstable_by_key(|p| p.addr);
+            return;
         }
         if at_capacity(peersv.len(), max_peers) {
             // we're at capacity, drop the announce

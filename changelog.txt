@@ -1,5 +1,8 @@
 Unreleased
 
+  - security(dht): each torrent keeps at most 16 peers per IPv4
+    address so one host cannot fill the default peer list with different ports.
+
   - security(dht): a lookup sends at most 1,000 requests, and as many again for
     each phase of a private one. Nodes could keep it running, and collecting
     data, for as long as they named ever closer nodes.

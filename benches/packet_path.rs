@@ -1,6 +1,6 @@
 //! Benchmarks of the whole path of a datagram through [`Dht`]: decode, node,
 //! storage and encode for a query, and a complete `get_peers` lookup for the
-//! reply path.
+//! reply path. Also measures IPv4 peer replacement in storage.
 //!
 //! Run with `cargo bench --bench packet_path`.
 //!
@@ -9,10 +9,16 @@
 mod common;
 
 use std::hint::black_box;
+use std::net::SocketAddr;
+use std::time::Duration;
 
 use common::{Lookup, Server};
 use criterion::{criterion_group, criterion_main, Criterion, Throughput};
 use frostwire_dht::bencode::Entry;
+use frostwire_dht::settings::DhtSettings;
+use frostwire_dht::storage::{DefaultStorage, DhtStorage};
+use frostwire_dht::time::Time;
+use frostwire_dht::Sha1Hash;
 
 fn bench_queries(c: &mut Criterion) {
     let mut s = Server::new();
@@ -71,5 +77,24 @@ fn bench_lookup(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_queries, bench_lookup);
+fn bench_ipv4_replacement(c: &mut Criterion) {
+    let mut storage = DefaultStorage::with_system(&DhtSettings::default());
+    let ih = Sha1Hash::default();
+    let mut now = Time::ZERO;
+    // Cycle through one more port than the address can keep.
+    let mut announce = |port| {
+        now = now + Duration::from_millis(1);
+        storage.set_time(now);
+        storage.announce_peer(&ih, SocketAddr::from(([1, 1, 1, 1], port)), "", false);
+    };
+    for port in 1..=17 {
+        announce(port);
+    }
+    let mut ports = (1..=17).cycle();
+    c.bench_function("storage/ipv4_replacement", |b| {
+        b.iter(|| announce(ports.next().expect("infinite port cycle")));
+    });
+}
+
+criterion_group!(benches, bench_queries, bench_lookup, bench_ipv4_replacement);
 criterion_main!(benches);

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use frostwire_dht::bencode::Entry;
 use frostwire_dht::bloom_filter::{hash_address, BloomFilter};
+use frostwire_dht::net::{read_endpoint, Protocol};
 use frostwire_dht::node_id::min_distance_exp;
 use frostwire_dht::rng::{Rng, TestRng};
 use frostwire_dht::settings::DhtSettings;
@@ -301,6 +302,80 @@ fn test_peer_limit() {
 
 const PEERS_PER_PREFIX: usize = 16;
 
+fn stored_peers(reply: &Entry, protocol: Protocol) -> Vec<SocketAddr> {
+    values(reply)
+        .iter()
+        .map(|e| {
+            let b = e.as_bytes().unwrap();
+            assert_eq!(b.len(), protocol.endpoint_len());
+            read_endpoint(protocol, b).unwrap()
+        })
+        .collect()
+}
+
+/// One IPv4 address keeps its newest ports and leaves room for other addresses.
+#[test]
+fn ipv4_peer_limit_leaves_room_for_other_addresses() {
+    let settings = test_settings();
+    let (mut s, clock) = create_default_dht_storage(&settings);
+    let ih = n("01");
+    let peer = |port| ep("1.1.1.1", port);
+    let last = u16::try_from(settings.max_peers).unwrap();
+    for port in 1..=last {
+        clock.advance(Duration::from_millis(1));
+        s.announce_peer(&ih, peer(port), "", false);
+    }
+    assert_eq!(
+        usize::try_from(s.counters().peers).unwrap(),
+        PEERS_PER_PREFIX
+    );
+    let other = ep("1.1.1.2", 6881);
+    s.announce_peer(&ih, other, "", false);
+    let mut reply = Entry::Undefined;
+    assert!(!s.get_peers(&ih, false, false, addr4("1.1.1.3"), &mut reply));
+    let first = last + 1 - u16::try_from(PEERS_PER_PREFIX).unwrap();
+    let mut expected: Vec<_> = (first..=last).map(peer).collect();
+    expected.push(other);
+    assert_eq!(stored_peers(&reply, Protocol::V4), expected);
+}
+
+/// At capacity a refresh keeps every endpoint and a new port replaces only the
+/// oldest unrefreshed peer at that address.
+#[test]
+fn ipv4_peer_limit_at_capacity() {
+    let settings = DhtSettings {
+        max_peers: 20,
+        ..test_settings()
+    };
+    let (mut s, clock) = create_default_dht_storage(&settings);
+    let ih = n("01");
+    let peer = |port| ep("1.1.1.1", port);
+    let mut expected: Vec<_> = (1..=16).map(peer).collect();
+    expected.extend((2..=5).map(|i| SocketAddr::from(([1, 1, 1, i], 6881))));
+    let announce = |s: &mut DefaultStorage, endpoint| {
+        clock.advance(Duration::from_millis(1));
+        s.announce_peer(&ih, endpoint, "", false);
+    };
+    // Make the other addresses older than every peer in the full group.
+    for &endpoint in expected.iter().rev() {
+        announce(&mut s, endpoint);
+    }
+    announce(&mut s, peer(16));
+    assert_eq!(
+        stored_peers(&peers_of(&s, &ih, v4_any()), Protocol::V4),
+        expected
+    );
+    announce(&mut s, peer(17));
+    expected.retain(|&endpoint| endpoint != peer(15));
+    expected.push(peer(17));
+    expected.sort_unstable();
+    assert_eq!(
+        stored_peers(&peers_of(&s, &ih, v4_any()), Protocol::V4),
+        expected
+    );
+    assert_eq!(s.counters().peers, 20);
+}
+
 /// `v6_peer()` of the C++ file: an address in the `/56` selected by
 /// `prefix`, all within `2001:db8::/48`.
 fn v6_peer(prefix: usize, host: usize) -> SocketAddr {
@@ -310,14 +385,7 @@ fn v6_peer(prefix: usize, host: usize) -> SocketAddr {
 /// `stored_v6_peers()`: what an IPv6 requester gets back.
 fn stored_v6_peers(s: &DefaultStorage, ih: &Sha1Hash) -> Vec<SocketAddr> {
     let reply = peers_of(s, ih, "::".parse().unwrap());
-    values(&reply)
-        .iter()
-        .map(|e| {
-            let b = e.as_bytes().unwrap();
-            assert_eq!(b.len(), 18);
-            frostwire_dht::net::read_endpoint(frostwire_dht::net::Protocol::V6, b).unwrap()
-        })
-        .collect()
+    stored_peers(&reply, Protocol::V6)
 }
 
 /// Port of `TEST_CASE(peer_prefix_limit)`: at most 16 peers per `/56`; the
@@ -501,9 +569,12 @@ fn test_get_peers_dist() {
     };
     let (mut s, _) = create_default_dht_storage(&settings);
     let n1 = n("01");
-    let ip = rand_v4(&mut TestRng::new(6));
+    let peer = |port: u16| {
+        let [hi, lo] = port.to_be_bytes();
+        SocketAddr::from(([64, 1, hi, lo], port))
+    };
     for i in 0..1000u16 {
-        s.announce_peer(&n1, SocketAddr::new(ip, i), "torrent_name", false);
+        s.announce_peer(&n1, peer(i), "torrent_name", false);
     }
     let mut seen = BTreeSet::new();
     let mut duplicates = 0;
@@ -521,7 +592,7 @@ fn test_get_peers_dist() {
     assert!(duplicates < 20, "duplicate peers found: {duplicates}");
 
     for i in 1000..2000u16 {
-        s.announce_peer(&n1, SocketAddr::new(ip, i), "torrent_name", true);
+        s.announce_peer(&n1, peer(i), "torrent_name", true);
     }
     let mut reply = Entry::Undefined;
     s.get_peers(&n1, true, false, v4_any(), &mut reply);
