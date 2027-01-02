@@ -363,7 +363,7 @@ fn announce_peer(
     if keys[5].is_some_and(|n| n.int_value() != 0) {
         port = i64::from(m.addr.port());
     }
-    let Ok(port) = u16::try_from(port) else {
+    let Ok(port @ 1..) = u16::try_from(port) else {
         env.counters.invalid_announce += 1;
         return Err(Rejection::protocol("invalid port"));
     };

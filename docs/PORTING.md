@@ -625,6 +625,13 @@ libtorrent ships 9 DHT/bencode/ed25519 fuzzers (`bdecode_entry.cpp`, `bdecode_no
 | `385095c5c` (#9498) | nodes that claim port 0 get no place in the routing table or in a lookup | `test_routing_table_ignores_port_zero`, `test_traversal_ignores_port_zero` |
 | `0e54f4133` (#9410) | skip puts when the bencoded value exceeds 1000 bytes or the salt exceeds 64 bytes | `test_put_sends_no_oversized_item`, `test_driver_refuses_an_oversized_immutable_put` |
 
+### Peer ports
+
+We extend the node rule to peers because port 0 cannot be contacted.
+After applying `implied_port`, we reject an `announce_peer` on port 0 with
+error 203 (`invalid port`) before emitting an event or storing the peer.
+We skip peers on port 0 in both packed and list `get_peers` replies.
+
 ### Voting on the external address
 
 libtorrent's session votes on the address remote nodes report (`src/ip_voter.cpp`) and calls

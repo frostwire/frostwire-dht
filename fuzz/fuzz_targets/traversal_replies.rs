@@ -142,9 +142,10 @@ fuzz_target!(|data: &[u8]| {
             let mut ctx = ctx!();
             let start = ctx.events.len();
             traversals.incoming(&mut ctx, to, &n);
-            if is_global(to.ip()) {
-                for event in &ctx.events[start..] {
-                    if let Event::GetPeersReply { peers, .. } = event {
+            for event in &ctx.events[start..] {
+                if let Event::GetPeersReply { peers, .. } = event {
+                    assert!(peers.iter().all(|peer| peer.port() != 0));
+                    if is_global(to.ip()) {
                         assert!(peers.iter().all(|peer| !is_local(peer.ip())));
                     }
                 }

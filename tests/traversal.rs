@@ -933,6 +933,34 @@ fn test_get_peers_reads_the_compact_peer_form() {
     assert_eq!(peers_in(&w.take_events()), BTreeSet::from([p1, p2]));
 }
 
+fn check_peer_ports(values: Entry, expected: SocketAddr) {
+    let (mut w, nodes) = lookup_world(1);
+    start_get_peers(&mut w, node_id(0), AnnounceFlags::EMPTY);
+    let request = w.sock.sent[0].1.clone();
+    let mut args = MsgArgs::new().nid(&nodes[0].0);
+    args.a.set("values", values);
+    w.respond(&request, nodes[0].1, &args);
+    assert_eq!(peers_in(&w.take_events()), BTreeSet::from([expected]));
+}
+
+/// A packed reply skips the peer on port zero and keeps its neighbour.
+#[test]
+fn packed_peers_ignore_port_zero() {
+    let valid = ep("5.6.7.8", 2000);
+    let mut packed = Vec::new();
+    frostwire_dht::net::write_endpoint(&ep("1.2.3.4", 0), &mut packed);
+    frostwire_dht::net::write_endpoint(&valid, &mut packed);
+    check_peer_ports(Entry::List(vec![Entry::Str(packed)]), valid);
+}
+
+/// A peer list skips the peer on port zero and keeps its neighbour.
+#[test]
+fn listed_peers_ignore_port_zero() {
+    let valid = ep("5.6.7.8", 2000);
+    let peers = [ep("1.2.3.4", 0), valid].into();
+    check_peer_ports(frostwire_dht::testing::write_peers(&peers), valid);
+}
+
 /// A `values` entry of the wrong type is ignored; the response still
 /// counts. A non-string in the list stops the parse and keeps what came
 /// before.

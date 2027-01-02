@@ -464,42 +464,50 @@ fn test_token_is_bound_to_the_requester_ip() {
     assert_eq!(error_of(&r), Some((203, "invalid token".to_owned())));
 }
 
-/// Ports the `port` handling of `node::incoming_request`: ports outside
-/// 0..65535 are refused, `implied_port` substitutes the packet's source
-/// port.
+/// Only ports in 1..=65535 may reach the announce event and storage.
 #[test]
-fn test_announce_port_validation_and_implied_port() {
+fn test_announce_port_validation() {
     let mut t = Fixture::new(ep("10.0.0.1", 20));
     let token = token_for(&mut t, &IH);
-    let bad = |port: i64, t: &mut Fixture| {
+    let announce = |port| MsgArgs::new().info_hash(&IH).token(&token).port(port);
+    for port in [0, -1, 65536] {
         let r = t
-            .request(
-                "announce_peer",
-                &MsgArgs::new().info_hash(&IH).token(&token).port(port),
-            )
+            .request("announce_peer", &announce(port))
             .expect("a response");
-        error_of(&r)
-    };
-    assert_eq!(bad(65536, &mut t), Some((203, "invalid port".to_owned())));
-    assert_eq!(bad(-1, &mut t), Some((203, "invalid port".to_owned())));
-    assert_eq!(bad(65535, &mut t), None);
+        assert_eq!(error_of(&r), Some((203, "invalid port".to_owned())));
+    }
+    assert_eq!(t.node.counters().invalid_announce, 3);
+    assert!(!t
+        .drain_events()
+        .iter()
+        .any(|e| matches!(e, frostwire_dht::events::Event::IncomingAnnounce { .. })));
+    assert_eq!(t.storage.counters().peers, 0);
+    let r = t
+        .request("announce_peer", &announce(65535))
+        .expect("a response");
+    assert_eq!(error_of(&r), None);
+}
 
-    // implied_port makes the stored port the source port, so an otherwise
-    // invalid explicit port no longer matters
-    let mut entry = frostwire_dht::testing::build_query(
-        "announce_peer",
-        &MsgArgs::new().info_hash(&IH).token(&token).port(99_999),
-        "10",
-        &mut frostwire_dht::rng::TestRng::new(1),
-    );
-    entry.set("a", {
-        let mut a = entry.get("a").cloned().expect("a");
-        a.set("implied_port", frostwire_dht::bencode::Entry::Int(1));
-        a
-    });
-    t.deliver(t.source, &entry.encode());
-    let r = t.sock.take_packet(t.source).expect("a response");
-    assert_eq!(r.get("y"), Some(&frostwire_dht::bencode::Entry::from("r")));
+/// An implied port replaces even a zero or out-of-range port before validation.
+#[test]
+fn test_announce_implied_port() {
+    for port in [0, 99_999] {
+        let mut t = Fixture::new(ep("10.0.0.1", 20));
+        let token = token_for(&mut t, &IH);
+        let mut args = MsgArgs::new().info_hash(&IH).token(&token).port(port);
+        args.a
+            .set("implied_port", frostwire_dht::bencode::Entry::Int(1));
+        let r = t.request("announce_peer", &args).expect("a response");
+        assert_eq!(error_of(&r), None);
+
+        let mut reply = frostwire_dht::bencode::Entry::dict();
+        t.storage
+            .get_peers(&IH, false, false, t.source.ip(), &mut reply);
+        assert_eq!(
+            reply.get("values"),
+            Some(&frostwire_dht::testing::write_peers(&[t.source].into()))
+        );
+    }
 }
 
 /// Queries the node does not know are treated as `find_node` when they

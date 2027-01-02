@@ -7,6 +7,9 @@ Unreleased
     each phase of a private one. Nodes could keep it running, and collecting
     data, for as long as they named ever closer nodes.
 
+  - fix(dht): reject peer announcements on port 0 and skip peers on that
+    port in lookup results.
+
   - fix(dht): when a node stays silent, a lookup can try another node
     after 1 to 1.2 seconds instead of waiting nearly 2 seconds.
 
