@@ -52,6 +52,10 @@ use super::Traversal;
 /// `traversal_algorithm::add_entry`).
 pub const MAX_RESULTS: usize = 100;
 
+/// Maximum requests per traversal, including requests to candidates later
+/// dropped from the result list.
+pub const MAX_REQUESTS: usize = 1000;
+
 /// The state `traversal_algorithm` keeps, shared by every lookup.
 ///
 /// Fields are private; lookups use the accessors and the functions of this
@@ -62,6 +66,7 @@ pub struct Algorithm {
     target: NodeId,
     results: Vec<ObserverId>,
     sorted_results: usize,
+    requests_sent: usize,
     invoke_count: i32,
     branch_factor: i32,
     responses: i32,
@@ -85,6 +90,7 @@ impl Algorithm {
             target,
             results: Vec::new(),
             sorted_results: 0,
+            requests_sent: 0,
             invoke_count: 0,
             branch_factor: 3,
             responses: 0,
@@ -411,8 +417,8 @@ pub fn init<T: Traversal + ?Sized>(t: &mut T, ctx: &NodeCtx<'_>) {
 /// `add_requests`).
 ///
 /// A lookup is finished when `k` nodes have answered and nothing is left in
-/// flight at the top of the list, or when nothing is in flight at all (even
-/// if fewer than `k` answered, there is nobody left to ask).
+/// flight at the top of the list, or when nothing is in flight at all.
+/// At [`MAX_REQUESTS`] it waits for outstanding replies or timeouts.
 pub fn add_requests<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>) -> bool {
     if t.algo().done {
         return true;
@@ -430,7 +436,7 @@ pub fn add_requests<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>) -> 
         } else {
             a.invoke_count < a.branch_factor
         };
-        if !below_limit {
+        if !below_limit || a.requests_sent >= MAX_REQUESTS {
             break;
         }
         let oid = a.results[i];
@@ -454,7 +460,9 @@ pub fn add_requests<T: Traversal + ?Sized>(t: &mut T, ctx: &mut NodeCtx<'_>) -> 
         }
         obs_mut(ctx, oid).flags |= ObserverFlags::QUERIED;
         if t.invoke(ctx, oid) {
-            t.algo_mut().invoke_count += 1;
+            let a = t.algo_mut();
+            a.requests_sent += 1;
+            a.invoke_count += 1;
             outstanding += 1;
         } else {
             obs_mut(ctx, oid).flags |= ObserverFlags::FAILED;

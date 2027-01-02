@@ -18,7 +18,7 @@ use frostwire_dht::observer::{ObserverFlags, ObserverId};
 use frostwire_dht::rng::Rng;
 use frostwire_dht::testing::{ep, rand_v4, rand_v6, to_hash, Encoded, MsgArgs};
 use frostwire_dht::traversal::algorithm::{
-    add_entry, base_done, set_id, traverse, Plain, MAX_RESULTS,
+    add_entry, base_done, set_id, traverse, Plain, MAX_REQUESTS, MAX_RESULTS,
 };
 use frostwire_dht::traversal::direct_request::direct_request;
 use frostwire_dht::traversal::get_peers::announce;
@@ -618,6 +618,72 @@ fn start_get_peers(w: &mut World, target: NodeId, flags: AnnounceFlags) {
 
 fn status(w: &mut World) -> Vec<frostwire_dht::traversal::LookupStatus> {
     w.run(|ctx, trs| trs.status(ctx))
+}
+
+fn closer_node(round: usize) -> (NodeId, SocketAddr) {
+    let n = u16::try_from(round).unwrap();
+    let mut id = Sha1Hash::MIN;
+    id.0[..2].copy_from_slice(&(u16::MAX - n).to_be_bytes());
+    (id, ep(&format!("2001:db8:1:{n:x}::1"), 6881))
+}
+
+fn follow_closer_nodes(port: Option<u16>) -> World {
+    let mut w = World::v6();
+    let (seed, addr) = closer_node(0);
+    w.table.add_node(seed, addr);
+    if let Some(port) = port {
+        w.run(|ctx, trs| {
+            let t = announce(ctx, Sha1Hash::MIN, port, AnnounceFlags::EMPTY);
+            trs.spawn(ctx, t);
+        });
+    } else {
+        start_get_peers(&mut w, Sha1Hash::MIN, AnnounceFlags::EMPTY);
+    }
+
+    for round in 0..=MAX_REQUESTS {
+        let (id, addr) = closer_node(round);
+        let Some(request) = w.take_packet(addr) else {
+            assert_eq!(round, MAX_REQUESTS);
+            return w;
+        };
+        assert_eq!(query_name(&request), "get_peers");
+        let (next, endpoint) = closer_node(round + 1);
+        let nodes = write_nodes([(&next, &endpoint)]);
+        w.respond(
+            &request,
+            addr,
+            &MsgArgs::new().nid(&id).nodes6(&nodes).token(&id.0),
+        );
+    }
+    panic!("lookup kept sending get_peers after {MAX_REQUESTS} requests");
+}
+
+/// Each reply names a closer node in a fresh IPv6 /64, yet the lookup ends.
+#[test]
+fn test_lookup_request_limit() {
+    let w = follow_closer_nodes(None);
+    assert!(w.sock.sent.is_empty());
+    assert!(w.traversals.is_empty());
+}
+
+/// At the limit the closest k responders still receive their own tokens.
+#[test]
+fn test_announce_request_limit() {
+    let mut w = follow_closer_nodes(Some(6881));
+    for round in (MAX_REQUESTS - w.table.k..MAX_REQUESTS).rev() {
+        let (id, addr) = closer_node(round);
+        let request = w
+            .take_packet(addr)
+            .expect("closest responder gets an announce");
+        assert_eq!(query_name(&request), "announce_peer");
+        assert_eq!(
+            args_of(&request, "token").and_then(Entry::as_bytes),
+            Some(&id.0[..])
+        );
+        w.respond(&request, addr, &MsgArgs::new().nid(&id));
+    }
+    assert!(w.sock.sent.is_empty());
+    assert!(w.traversals.is_empty());
 }
 
 /// A seed asked to leave seeds out sends `noseed = 1`; otherwise the key is

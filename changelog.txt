@@ -1,5 +1,9 @@
 Unreleased
 
+  - security(dht): a lookup sends at most 1,000 requests, and as many again for
+    each phase of a private one. Nodes could keep it running, and collecting
+    data, for as long as they named ever closer nodes.
+
   - fix(tracker): a mutable lookup keeps the newest value found on IPv4 or
     IPv6 even if the other network finds nothing. If both miss, the empty
     result keeps the requested key and salt.
