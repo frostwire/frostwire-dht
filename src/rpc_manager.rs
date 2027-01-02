@@ -107,7 +107,8 @@ pub enum Incoming {
 /// The outcome of [`NodeCtx::rpc_tick`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TickOutcome {
-    /// When to call `tick` again (libtorrent's return value).
+    /// Delay until the earliest pending short or full timeout, clamped to
+    /// [`MIN_TICK`] through [`SHORT_TIMEOUT`]. Idle nodes use [`SHORT_TIMEOUT`].
     pub next: Duration,
     /// Observers whose request timed out. Each must get `timeout()`, and
     /// then its transaction reference released (as for [`Incoming`]).
@@ -387,12 +388,15 @@ impl NodeCtx<'_> {
                 out.timeouts.push(*oid);
                 continue;
             }
-            // do not report a short timeout twice
-            if diff >= SHORT_TIMEOUT && !o.has_short_timeout() {
+            let timeout = if o.has_short_timeout() {
+                TIMEOUT
+            } else if diff >= SHORT_TIMEOUT {
                 out.short_timeouts.push(*oid);
-                continue;
-            }
-            out.next = out.next.min(TIMEOUT - diff);
+                TIMEOUT
+            } else {
+                SHORT_TIMEOUT
+            };
+            out.next = out.next.min(timeout - diff);
         }
         for (key, release) in erase {
             if let Some(oid) = self.rpc.transactions.remove(&key) {

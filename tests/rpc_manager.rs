@@ -375,8 +375,7 @@ fn test_tick_idle() {
 }
 
 /// A request is reported once at the short timeout and once at the full
-/// timeout, and the time to the next tick follows the oldest request but is
-/// never below 200 ms.
+/// timeout. The next tick targets the first pending deadline.
 #[test]
 fn test_tick_reports_short_then_full_timeout() {
     let mut w = World::v4();
@@ -386,7 +385,7 @@ fn test_tick_reports_short_then_full_timeout() {
     w.advance(Duration::from_millis(500));
     let out = w.run(|ctx, _| ctx.rpc_tick());
     assert!(out.timeouts.is_empty() && out.short_timeouts.is_empty());
-    assert_eq!(out.next, SHORT_TIMEOUT, "never more than one second");
+    assert_eq!(out.next, Duration::from_millis(500));
 
     w.advance(Duration::from_millis(500));
     let out = w.run(|ctx, _| ctx.rpc_tick());
@@ -398,6 +397,17 @@ fn test_tick_reports_short_then_full_timeout() {
     assert_eq!(out.timeouts, vec![obs]);
     assert_eq!(w.rpc.num_transactions(), 0);
     assert!(out.next >= MIN_TICK);
+}
+
+/// A short timeout just 50 ms away still respects the 200 ms tick minimum.
+#[test]
+fn test_tick_minimum_before_short_timeout() {
+    let mut w = World::v4();
+    invoke_null(&mut w, query("ping"), ep("10.0.0.1", 20));
+    w.advance(Duration::from_millis(950));
+    let out = w.run(|ctx, _| ctx.rpc_tick());
+    assert!(out.short_timeouts.is_empty());
+    assert_eq!(out.next, Duration::from_millis(200));
 }
 
 /// A request that was cancelled (flagged done) is dropped by `tick` without

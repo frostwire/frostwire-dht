@@ -89,6 +89,40 @@ fn test_router_on_second_socket() {
     assert_router_bootstrap(&mut dht, second, router);
 }
 
+/// Polling only at advertised deadlines opens a slot for the second router on time.
+#[test]
+fn test_silent_router_opens_a_slot_on_time() {
+    let (mut dht, _) = dht();
+    dht.set_settings(DhtSettings {
+        search_branching: 1,
+        ..DhtSettings::default()
+    });
+    dht.start(now());
+    dht.poll(now());
+    dht.add_router_node(ep("10.1.1.1", 6881));
+    dht.add_router_node(ep("10.2.2.2", 6881));
+
+    let sent = now() + Duration::from_millis(50);
+    dht.get_peers(Sha1Hash::of(b"torrent"), sent);
+    let first = queries(&mut dht, "get_peers");
+    assert_eq!(first.len(), 1);
+    loop {
+        let deadline = dht.next_timeout().expect("started tracker has a timer");
+        dht.poll(deadline);
+        let elapsed = deadline - sent;
+        let next = queries(&mut dht, "get_peers");
+        assert!(
+            elapsed <= Duration::from_millis(1200),
+            "second router delayed by {elapsed:?}"
+        );
+        if !next.is_empty() {
+            assert!(elapsed >= Duration::from_secs(1));
+            assert_ne!(next[0].1, first[0].1);
+            break;
+        }
+    }
+}
+
 /// The bytes of everything queued for sending.
 fn transmitted(dht: &mut Dht) -> Vec<Vec<u8>> {
     std::iter::from_fn(|| dht.poll_transmit())
