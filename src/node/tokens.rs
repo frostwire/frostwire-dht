@@ -3,8 +3,8 @@
 //! Provenance: `node::generate_token`, `node::verify_token`,
 //! `node::new_write_key` and the `m_secret` member of
 //! `src/kademlia/node.cpp` / `include/libtorrent/kademlia/node.hpp`
-//! (libtorrent RC_2_1, commit `86d573f2631b0162d3cca5e257217eaf530fdcba`),
-//! BSD-3-Clause, Copyright Arvid Norberg and contributors.
+//! (libtorrent RC_2_1), BSD-3-Clause, Copyright Arvid Norberg and
+//! contributors.
 //!
 //! # Why tokens exist
 //!

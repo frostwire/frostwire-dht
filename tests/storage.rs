@@ -1,7 +1,6 @@
 //! Tests for `storage`: every `TEST_CASE` of libtorrent
 //! `test/test_dht_storage.cpp` and the two storage cases of
-//! `simulation/test_dht_storage.cpp` (RC_2_1,
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), plus coverage of the
+//! `simulation/test_dht_storage.cpp` (RC_2_1), plus coverage of the
 //! behaviours they leave out.
 //!
 //! The simulation cases drive the storage with a simulated clock; here a

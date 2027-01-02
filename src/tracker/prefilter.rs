@@ -1,9 +1,8 @@
 //! Cheap checks on a raw datagram before any node sees it.
 //!
 //! Provenance: the first half of `dht_tracker::incoming_packet` in
-//! `src/kademlia/dht_tracker.cpp` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
-//! Arvid Norberg and contributors.
+//! `src/kademlia/dht_tracker.cpp` (libtorrent RC_2_1), BSD-3-Clause,
+//! Copyright Arvid Norberg and contributors.
 //!
 //! The order matters and matches libtorrent: shape, then the dark-internet
 //! filter, then (in the tracker) the IP filter and the DoS blocker, then

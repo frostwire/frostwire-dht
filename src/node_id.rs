@@ -2,9 +2,8 @@
 //! "secret" IDs a node uses to recognise its own lookups.
 //!
 //! Provenance: `src/kademlia/node_id.cpp` and
-//! `include/libtorrent/kademlia/node_id.hpp` of libtorrent RC_2_1 (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
-//! Arvid Norberg, Alden Torres and Steven Siloti.
+//! `include/libtorrent/kademlia/node_id.hpp` of libtorrent RC_2_1,
+//! BSD-3-Clause, Copyright Arvid Norberg, Alden Torres and Steven Siloti.
 //!
 //! # BEP 42
 //!

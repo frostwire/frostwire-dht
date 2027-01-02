@@ -2,8 +2,8 @@
 //!
 //! Provenance: `node::incoming_request`, `node::write_nodes_entries` and
 //! the anonymous-namespace `incoming_error` of `src/kademlia/node.cpp`
-//! (libtorrent RC_2_1, commit `86d573f2631b0162d3cca5e257217eaf530fdcba`),
-//! BSD-3-Clause, Copyright Arvid Norberg and contributors.
+//! (libtorrent RC_2_1), BSD-3-Clause, Copyright Arvid Norberg and
+//! contributors.
 //!
 //! [`handle_query`] is a pure function of a decoded query, the node's
 //! routing table, its storage and its write-token secrets: it returns the

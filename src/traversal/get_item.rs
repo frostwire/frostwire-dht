@@ -2,9 +2,8 @@
 //!
 //! Ports `include/libtorrent/kademlia/get_item.hpp` and
 //! `src/kademlia/get_item.cpp` and the `get_item` entry points of
-//! `node.cpp` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause, Copyright Arvid
-//! Norberg and Alden Torres).
+//! `node.cpp` (libtorrent RC_2_1, BSD-3-Clause, Copyright Arvid Norberg and
+//! Alden Torres).
 //!
 //! # What counts as an answer
 //!

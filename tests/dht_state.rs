@@ -1,6 +1,6 @@
 //! Tests for `dht_state`: `TEST_CASE(dht_state)` of libtorrent
-//! `test/test_dht.cpp` (RC_2_1, `86d573f2631b0162d3cca5e257217eaf530fdcba`)
-//! and the loader's tolerance of hostile or old-format input.
+//! `test/test_dht.cpp` (RC_2_1) and the loader's tolerance of hostile or
+//! old-format input.
 
 use frostwire_dht::bencode::{decode, Entry};
 use frostwire_dht::dht_state::{extract_node_ids, read_dht_state, save_dht_state, DhtState};

@@ -4,8 +4,8 @@
 //! `node::get_item`, `node::put_item`, `node::sample_infohashes`,
 //! `node::direct_request` and `node::bootstrap`, and the notifications of
 //! `dht_observer` in `include/libtorrent/kademlia/dht_observer.hpp`
-//! (libtorrent RC_2_1, commit `86d573f2631b0162d3cca5e257217eaf530fdcba`,
-//! BSD-3-Clause, Copyright Arvid Norberg and contributors).
+//! (libtorrent RC_2_1, BSD-3-Clause, Copyright Arvid Norberg and
+//! contributors).
 //!
 //! libtorrent returns results through `std::function` callbacks captured
 //! when a traversal is created. A sans-IO core cannot call back into a

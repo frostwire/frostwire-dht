@@ -2,9 +2,8 @@
 //!
 //! Ports `include/libtorrent/kademlia/put_data.hpp`,
 //! `src/kademlia/put_data.cpp` and the `put_item` entry points of
-//! `src/kademlia/node.cpp` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause, Copyright Arvid
-//! Norberg and Alden Torres).
+//! `src/kademlia/node.cpp` (libtorrent RC_2_1, BSD-3-Clause, Copyright
+//! Arvid Norberg and Alden Torres).
 //!
 //! # A put is two traversals
 //!

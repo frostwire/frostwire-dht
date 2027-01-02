@@ -1,6 +1,6 @@
 //! A deterministic in-memory network of [`Dht`]s: the replacement for
 //! libtorrent's `libsimulator` in `simulation/test_dht.cpp` and friends
-//! (RC_2_1, commit `86d573f2631b0162d3cca5e257217eaf530fdcba`).
+//! (RC_2_1).
 //!
 //! [`SimNet`] owns the peers, a [`ManualClock`], and a queue of datagrams in
 //! flight. It moves time to the next datagram arrival or the next peer

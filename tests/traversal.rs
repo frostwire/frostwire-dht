@@ -1,6 +1,6 @@
 //! Tests for the traversal algorithm base (`traversal_algorithm.cpp`) and
 //! the lookups built on it, including the `test_dht.cpp` cases that drive
-//! them (libtorrent RC_2_1, `86d573f2631b0162d3cca5e257217eaf530fdcba`).
+//! them (libtorrent RC_2_1).
 
 mod common;
 

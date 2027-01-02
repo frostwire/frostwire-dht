@@ -2,8 +2,7 @@
 //!
 //! Provenance: the `counters::dht_*` statistics libtorrent's `node` and
 //! `dht_tracker` increment (`include/libtorrent/performance_counters.hpp`
-//! names, RC_2_1 commit `86d573f2631b0162d3cca5e257217eaf530fdcba`),
-//! BSD-3-Clause, Copyright Arvid Norberg and contributors.
+//! names, RC_2_1), BSD-3-Clause, Copyright Arvid Norberg and contributors.
 //!
 //! libtorrent shares one global `counters` object between the session and
 //! the DHT. Here every [`crate::node::Node`] owns a plain value and the

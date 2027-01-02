@@ -1,8 +1,7 @@
 //! BEP 44 key, signature and sequence-number types.
 //!
-//! Provenance: `include/libtorrent/kademlia/types.hpp` of libtorrent RC_2_1
-//! (commit `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause,
-//! Copyright Arvid Norberg and Alden Torres.
+//! Provenance: `include/libtorrent/kademlia/types.hpp` of libtorrent
+//! RC_2_1, BSD-3-Clause, Copyright Arvid Norberg and Alden Torres.
 //!
 //! The C++ `public_key`, `secret_key` and `signature` are bare byte arrays;
 //! here each is a distinct newtype so a signature cannot be passed where a

@@ -1,14 +1,13 @@
 //! The borrowed context a traversal gets while handling one event.
 //!
 //! This is the single seam between the traversal family and the node: the
-//! node builds a [`NodeCtx`] for each call it makes into the traversals
-//! (an incoming datagram, a timer tick, a new lookup) and every traversal
+//! node builds a [`NodeCtx`] for each call it makes into the traversals (an
+//! incoming datagram, a timer tick, a new lookup) and every traversal
 //! callback receives it. There is no libtorrent counterpart; it replaces
 //! the `node&` reference every `traversal_algorithm` keeps
 //! (`m_node.m_table`, `m_node.m_rpc`, `m_node.settings()`,
-//! `m_node.observer()`, `aux::time_now()`, `aux::random()`), as described in
-//! `docs/ARCHITECTURE.md` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause).
+//! `m_node.observer()`, `aux::time_now()`, `aux::random()`), as described
+//! in `docs/ARCHITECTURE.md` (libtorrent RC_2_1, BSD-3-Clause).
 //!
 //! # Why the RPC operations are methods here
 //!

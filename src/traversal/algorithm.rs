@@ -2,9 +2,8 @@
 //! the done conditions.
 //!
 //! Ports `include/libtorrent/kademlia/traversal_algorithm.hpp` and
-//! `src/kademlia/traversal_algorithm.cpp` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause, Copyright Arvid
-//! Norberg, Steven Siloti, Alden Torres).
+//! `src/kademlia/traversal_algorithm.cpp` (libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Arvid Norberg, Steven Siloti, Alden Torres).
 //!
 //! # Structure
 //!

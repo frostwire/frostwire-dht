@@ -1,9 +1,8 @@
 //! Per-address rate limiting and banning of abusive nodes.
 //!
 //! Provenance: `include/libtorrent/kademlia/dos_blocker.hpp` and
-//! `src/kademlia/dos_blocker.cpp` of libtorrent RC_2_1 (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
-//! Arvid Norberg, Alden Torres and contributors.
+//! `src/kademlia/dos_blocker.cpp` of libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Arvid Norberg, Alden Torres and contributors.
 //!
 //! The blocker keeps a table of the [`NUM_BAN_NODES`] busiest recent
 //! senders. A sender that delivers `rate_limit * 10` packets inside a

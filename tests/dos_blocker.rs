@@ -1,6 +1,6 @@
 //! Tests for `dos_blocker`: `TEST_CASE(dos_blocker)` of libtorrent
-//! `test/test_dos_blocker.cpp` (RC_2_1, `86d573f2631b0162d3cca5e257217eaf530fdcba`)
-//! and the behaviours around the window, ban and eviction logic.
+//! `test/test_dos_blocker.cpp` (RC_2_1) and the behaviours around the
+//! window, ban and eviction logic.
 
 use std::net::IpAddr;
 use std::time::Duration;

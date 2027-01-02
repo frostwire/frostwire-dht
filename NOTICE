@@ -10,8 +10,8 @@ src/bdecode.cpp, src/entry.cpp, and the tests test/test_dht.cpp,
 test_dht_storage.cpp, test_direct_dht.cpp, test_dos_blocker.cpp,
 test_bdecode.cpp, test_ed25519.cpp (the C++ is not vendored; the port is a
 fresh Rust implementation that follows the same algorithms and the same
-test cases). Per-module provenance (file and commit) is recorded in each
-module's rustdoc and in docs/PORTING.md.
+test cases). Each module names the libtorrent files it ports. The crate
+docs in src/lib.rs identify the synced commit.
 
 libtorrent's own ed25519 implementation (Orson Peters, zlib license) is not
 ported: this crate builds the same algorithms on curve25519-dalek (BSD-3-Clause)

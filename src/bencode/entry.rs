@@ -1,8 +1,7 @@
 //! The owned bencode value, the counterpart of libtorrent's `entry`.
 //!
 //! Provenance: `include/libtorrent/entry.hpp`, `src/entry.cpp` and
-//! `include/libtorrent/bencode.hpp` of libtorrent RC_2_1
-//! (commit `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause,
+//! `include/libtorrent/bencode.hpp` of libtorrent RC_2_1, BSD-3-Clause,
 //! Copyright Arvid Norberg and contributors.
 //!
 //! [`Entry`] is what the node *builds* (outgoing queries and responses, the

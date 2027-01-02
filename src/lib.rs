@@ -1,5 +1,6 @@
 //! `frostwire_dht`: the BitTorrent Mainline DHT as a sans-IO Rust library,
-//! ported from libtorrent's Kademlia implementation (RC_2_1).
+//! ported from libtorrent's Kademlia implementation at `RC_2_1` commit
+//! `5a3b1433d5201c06b03593309858d35d9356a847`.
 //!
 //! See `docs/ARCHITECTURE.md` for the design and `docs/PORTING.md` for the
 //! module-by-module status against libtorrent.

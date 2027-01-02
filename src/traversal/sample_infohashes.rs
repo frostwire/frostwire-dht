@@ -2,8 +2,8 @@
 //!
 //! Ports `include/libtorrent/kademlia/sample_infohashes.hpp`,
 //! `src/kademlia/sample_infohashes.cpp` and `node::sample_infohashes`
-//! (libtorrent RC_2_1, commit `86d573f2631b0162d3cca5e257217eaf530fdcba`,
-//! BSD-3-Clause, Copyright Arvid Norberg and Alden Torres).
+//! (libtorrent RC_2_1, BSD-3-Clause, Copyright Arvid Norberg and Alden
+//! Torres).
 //!
 //! Despite living among the traversals this is "not an actual traversal"
 //! (libtorrent's own comment): it sends one `sample_infohashes` request to

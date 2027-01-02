@@ -1,8 +1,8 @@
 //! The outbound edge of the sans-IO core.
 //!
 //! Provenance: `socket_manager` in `include/libtorrent/kademlia/node.hpp`
-//! of libtorrent RC_2_1 (commit `86d573f2631b0162d3cca5e257217eaf530fdcba`),
-//! BSD-3-Clause, Copyright Arvid Norberg and contributors.
+//! of libtorrent RC_2_1, BSD-3-Clause, Copyright Arvid Norberg and
+//! contributors.
 
 use std::net::SocketAddr;
 

@@ -1,10 +1,9 @@
 //! The storage trait and the default in-memory implementation.
 //!
 //! Provenance: `include/libtorrent/kademlia/dht_storage.hpp` and
-//! `src/kademlia/dht_storage.cpp` of libtorrent RC_2_1 (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
-//! Alden Torres, Arvid Norberg, Thomas Yuan, Steven Siloti, Andrei Kurushin,
-//! Amir Abrams, Rosen Penev and contributors.
+//! `src/kademlia/dht_storage.cpp` of libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Alden Torres, Arvid Norberg, Thomas Yuan, Steven Siloti,
+//! Andrei Kurushin, Amir Abrams, Rosen Penev and contributors.
 //!
 //! [`DhtStorage`] is `dht_storage_interface`: everything a DHT node
 //! remembers on behalf of the network, namely the peers announced for each

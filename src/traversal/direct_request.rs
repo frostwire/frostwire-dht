@@ -1,8 +1,7 @@
 //! A request to one known node, answered through an event.
 //!
 //! Ports `include/libtorrent/kademlia/direct_request.hpp` and
-//! `node::direct_request` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause, Copyright Arvid
+//! `node::direct_request` (libtorrent RC_2_1, BSD-3-Clause, Copyright Arvid
 //! Norberg).
 //!
 //! libtorrent exposes this to plugins (`session::dht_direct_request`): the

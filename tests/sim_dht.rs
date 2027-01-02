@@ -1,7 +1,7 @@
-//! Simulation tests ported from libtorrent RC_2_1 `simulation/test_dht.cpp`,
-//! `simulation/test_dht_rate_limit.cpp` and `simulation/test_dht_bootstrap.cpp`
-//! (commit `86d573f2631b0162d3cca5e257217eaf530fdcba`) onto the in-memory
-//! network of `tests/sim_support`.
+//! Simulation tests ported from libtorrent RC_2_1
+//! `simulation/test_dht.cpp`, `simulation/test_dht_rate_limit.cpp` and
+//! `simulation/test_dht_bootstrap.cpp` onto the in-memory network of
+//! `tests/sim_support`.
 
 mod sim_support;
 

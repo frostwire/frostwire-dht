@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct LedgerRow {
@@ -128,12 +128,10 @@ fn targets_from_detail(detail: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Collect `(tests/<rel>.rs, fn_name) -> is_ignored` for every `#[test]` /
-/// `#[tokio::test]` in `tests/`.
-fn collect_rust_tests(tests_dir: &Path) -> BTreeMap<(String, String), bool> {
-    let mut out = BTreeMap::new();
+fn rust_files(dir: &str) -> Vec<String> {
+    let mut files = Vec::new();
     let root = repo_root();
-    let mut stack = vec![tests_dir.to_path_buf()];
+    let mut stack = vec![root.join(dir)];
     while let Some(dir) = stack.pop() {
         let entries =
             fs::read_dir(&dir).unwrap_or_else(|e| panic!("failed to read {}: {e}", dir.display()));
@@ -151,33 +149,42 @@ fn collect_rust_tests(tests_dir: &Path) -> BTreeMap<(String, String), bool> {
                 .expect("under repo root")
                 .to_string_lossy()
                 .replace('\\', "/");
-            let content = fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            let mut has_test = false;
-            let mut has_ignore = false;
-            for raw in content.lines() {
-                let s = raw.trim();
-                if s.is_empty() || s.starts_with("//") {
-                    continue;
-                }
-                if s.starts_with("#[") {
-                    if s.contains("#[test]") || s.contains("#[tokio::test") {
-                        has_test = true;
-                    }
-                    if s.contains("#[ignore") {
-                        has_ignore = true;
-                    }
-                    continue;
-                }
-                if has_test {
-                    if let Some(name) = parse_fn_name(s) {
-                        let entry = out.entry((rel.clone(), name.to_string())).or_insert(false);
-                        *entry |= has_ignore;
-                    }
-                }
-                has_test = false;
-                has_ignore = false;
+            files.push(rel);
+        }
+    }
+    files
+}
+
+/// Collect `(tests/<rel>.rs, fn_name) -> is_ignored` for every `#[test]` /
+/// `#[tokio::test]` in `tests/`.
+fn collect_rust_tests() -> BTreeMap<(String, String), bool> {
+    let mut out = BTreeMap::new();
+    for rel in rust_files("tests") {
+        let content = read_text(&rel);
+        let mut has_test = false;
+        let mut has_ignore = false;
+        for raw in content.lines() {
+            let s = raw.trim();
+            if s.is_empty() || s.starts_with("//") {
+                continue;
             }
+            if s.starts_with("#[") {
+                if s.contains("#[test]") || s.contains("#[tokio::test") {
+                    has_test = true;
+                }
+                if s.contains("#[ignore") {
+                    has_ignore = true;
+                }
+                continue;
+            }
+            if has_test {
+                if let Some(name) = parse_fn_name(s) {
+                    let entry = out.entry((rel.clone(), name.to_string())).or_insert(false);
+                    *entry |= has_ignore;
+                }
+            }
+            has_test = false;
+            has_ignore = false;
         }
     }
     out
@@ -247,7 +254,7 @@ fn test_parity_tests_ledger_targets_exist_and_not_ignored() {
     let rows = parse_committed_tsv("docs/parity-tests.tsv");
     assert_status_sync(&rows, "scripts/parity_tests_status.tsv");
 
-    let rust_tests = collect_rust_tests(&repo_root().join("tests"));
+    let rust_tests = collect_rust_tests();
     let mut ported = 0usize;
     for row in &rows {
         assert_ne!(
@@ -396,5 +403,49 @@ fn test_parity_readme_and_markdown_in_sync() {
     assert!(
         parity_md.contains(&expected_md_combined),
         "docs/PARITY.md combined summary row does not match ledger: expected `{expected_md_combined}`"
+    );
+}
+
+/// The crate and parity docs name the revision pinned by the generator.
+#[test]
+fn docs_match_libtorrent_revision() {
+    let generator = read_text("scripts/gen_parity.py");
+    let rev = generator
+        .lines()
+        .find_map(|line| line.strip_prefix("LIBTORRENT_DEFAULT_REV = "))
+        .expect("missing LIBTORRENT_DEFAULT_REV")
+        .trim_matches('"');
+    assert_eq!(rev.len(), 40);
+    for path in [
+        "README.md",
+        "docs/PORTING.md",
+        "docs/PARITY.md",
+        "src/lib.rs",
+    ] {
+        assert!(read_text(path).contains(rev), "{path} is missing {rev}");
+    }
+}
+
+/// Only the crate docs carry the full commit in Rust module headers.
+#[test]
+fn module_headers_omit_libtorrent_revision() {
+    let offenders: Vec<_> = ["src", "tests"]
+        .into_iter()
+        .flat_map(rust_files)
+        .filter(|path| path != "src/lib.rs")
+        .filter(|path| {
+            read_text(path)
+                .lines()
+                .filter(|line| line.trim_start().starts_with("//!"))
+                .flat_map(|line| line.as_bytes().windows(42))
+                .any(|w| {
+                    matches!(w, [b'`', hash @ .., b'`'] if hash.iter().all(u8::is_ascii_hexdigit))
+                })
+        })
+        .collect();
+    assert!(
+        offenders.is_empty(),
+        "full commit in {} module headers: {offenders:?}",
+        offenders.len()
     );
 }

@@ -1,7 +1,6 @@
 //! Tests for the BEP 33 bloom filter and `announce_flags`: the
-//! `bloom_filter` case of libtorrent `test/test_dht.cpp` (RC_2_1,
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`) plus unit coverage for the
-//! behaviours it does not reach.
+//! `bloom_filter` case of libtorrent `test/test_dht.cpp` (RC_2_1) plus unit
+//! coverage for the behaviours it does not reach.
 
 use frostwire_dht::announce_flags::AnnounceFlags;
 use frostwire_dht::bloom_filter::{count_zero_bits, hash_address, BloomFilter};

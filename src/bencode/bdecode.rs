@@ -1,8 +1,8 @@
 //! The bencode decoder, the counterpart of libtorrent's `bdecode_node`.
 //!
 //! Provenance: `include/libtorrent/bdecode.hpp` and `src/bdecode.cpp` of
-//! libtorrent RC_2_1 (commit `86d573f2631b0162d3cca5e257217eaf530fdcba`),
-//! BSD-3-Clause, Copyright Arvid Norberg and contributors.
+//! libtorrent RC_2_1, BSD-3-Clause, Copyright Arvid Norberg and
+//! contributors.
 //!
 //! # Design
 //!

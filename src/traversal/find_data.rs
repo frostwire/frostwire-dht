@@ -1,9 +1,8 @@
 //! The lookups that end by collecting write tokens: `find_data`.
 //!
 //! Ports `include/libtorrent/kademlia/find_data.hpp` and
-//! `src/kademlia/find_data.cpp` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause, Copyright Arvid
-//! Norberg and Alden Torres).
+//! `src/kademlia/find_data.cpp` (libtorrent RC_2_1, BSD-3-Clause, Copyright
+//! Arvid Norberg and Alden Torres).
 //!
 //! `find_data` is the base of `get_peers`, `get_item` and `bootstrap`: it
 //! asks the closest nodes for data and remembers the *write token* each node

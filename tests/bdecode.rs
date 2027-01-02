@@ -1,5 +1,4 @@
-//! Port of libtorrent `test/test_bdecode.cpp` (RC_2_1,
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause,
+//! Port of libtorrent `test/test_bdecode.cpp` (RC_2_1), BSD-3-Clause,
 //! Copyright Arvid Norberg and Steven Siloti.
 //!
 //! Every `TORRENT_TEST` that exercises behaviour this crate has is ported

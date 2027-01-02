@@ -1,9 +1,8 @@
 //! Saved node IDs and bootstrap nodes: persistence of the DHT state.
 //!
 //! Provenance: `include/libtorrent/kademlia/dht_state.hpp` and
-//! `src/kademlia/dht_state.cpp` of libtorrent RC_2_1 (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
-//! Alden Torres, Arvid Norberg, Steven Siloti and contributors.
+//! `src/kademlia/dht_state.cpp` of libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Alden Torres, Arvid Norberg, Steven Siloti and contributors.
 //!
 //! The state is a bencoded dictionary:
 //!

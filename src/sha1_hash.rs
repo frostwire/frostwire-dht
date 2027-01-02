@@ -1,9 +1,9 @@
 //! The 160-bit hash used for both node IDs and info-hashes.
 //!
 //! Provenance: `include/libtorrent/sha1_hash.hpp` (`digest32<160>`) and
-//! `include/libtorrent/kademlia/node_id.hpp` (`using node_id = sha1_hash`) of
-//! libtorrent RC_2_1 (commit `86d573f2631b0162d3cca5e257217eaf530fdcba`),
-//! BSD-3-Clause, Copyright Arvid Norberg and contributors.
+//! `include/libtorrent/kademlia/node_id.hpp` (`using node_id = sha1_hash`)
+//! of libtorrent RC_2_1, BSD-3-Clause, Copyright Arvid Norberg and
+//! contributors.
 
 use std::fmt;
 use std::ops::{BitXor, Index};

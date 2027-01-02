@@ -1,6 +1,6 @@
-//! Node-level tests ported from libtorrent RC_2_1 `test/test_dht.cpp`
-//! (commit `86d573f2631b0162d3cca5e257217eaf530fdcba`): the cases that drive
-//! `dht::node` with hand-built datagrams and inspect the responses.
+//! Node-level tests ported from libtorrent RC_2_1 `test/test_dht.cpp`: the
+//! cases that drive `dht::node` with hand-built datagrams and inspect the
+//! responses.
 
 mod node_support;
 

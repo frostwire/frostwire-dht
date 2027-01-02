@@ -139,8 +139,9 @@ Copyright (c) 2003-2022 Arvid Norberg and contributors, BSD-3-Clause;
 its copyright notice is retained in [LICENSE](LICENSE) next to
 "Copyright (c) 2026 CloudLLM-ai contributors". See [NOTICE](NOTICE). The
 C++ source is not vendored: this is a fresh Rust implementation following
-the same algorithms, with per-module provenance (libtorrent `RC_2_1`, synced to
-commit `5a3b1433d5201c06b03593309858d35d9356a847`) in each module's rustdoc.
+the same algorithms. Each module names the libtorrent files it ports.
+The [crate docs](src/lib.rs) identify the synced libtorrent `RC_2_1` commit
+`5a3b1433d5201c06b03593309858d35d9356a847`.
 
 Documentation: [docs.frostwire.com/dht](https://docs.frostwire.com/dht/latest/)
 (adapted from libtorrent, BSD-3-Clause, (c) Arvid Norberg and contributors) and

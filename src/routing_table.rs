@@ -2,10 +2,9 @@
 //! IP restriction.
 //!
 //! Provenance: `include/libtorrent/kademlia/routing_table.hpp` and
-//! `src/kademlia/routing_table.cpp` of libtorrent RC_2_1 (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
-//! Arvid Norberg, Steven Siloti, Thomas Yuan, Alden Torres, Andrei Kurushin,
-//! Angel Leon and Pavel Pimenov.
+//! `src/kademlia/routing_table.cpp` of libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Arvid Norberg, Steven Siloti, Thomas Yuan, Alden Torres,
+//! Andrei Kurushin, Angel Leon and Pavel Pimenov.
 //!
 //! # How the table is organised
 //!

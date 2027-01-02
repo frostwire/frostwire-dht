@@ -1,7 +1,6 @@
 //! Tests for the `testing` harness, `time` and `rng`: the helpers porters
 //! rely on must themselves be trustworthy. The harness mirrors the helpers
-//! of libtorrent `test/test_dht.cpp` (RC_2_1,
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`).
+//! of libtorrent `test/test_dht.cpp` (RC_2_1).
 
 use std::collections::BTreeSet;
 use std::time::Duration;

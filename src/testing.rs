@@ -4,9 +4,8 @@
 //! Provenance: `test/test_dht.cpp` (the `mock_socket`, `msg_args`,
 //! `send_dht_request`, `send_dht_response`, `node_from_entry`,
 //! `write_peers`, `add_and_replace`, `addr4`/`addr6`/`rand_v4`/`rand_v6`
-//! helpers and `get_test_keypair`) of libtorrent RC_2_1 (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
-//! Arvid Norberg and contributors.
+//! helpers and `get_test_keypair`) of libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Arvid Norberg and contributors.
 //!
 //! This module is public (not `#[cfg(test)]`) so the integration tests in
 //! `tests/`, the fuzz targets and downstream crates' own tests can use it.

@@ -1,7 +1,7 @@
 //! Tests for `net`: compact endpoint and node encodings (BEP 5, BEP 32) and
-//! the local-address classification used by BEP 42 verification.
-//! Behaviour follows libtorrent `socket_io.hpp`, `io.hpp` and
-//! `ip_helpers.cpp` (RC_2_1, `86d573f2631b0162d3cca5e257217eaf530fdcba`).
+//! the local-address classification used by BEP 42 verification. Behaviour
+//! follows libtorrent `socket_io.hpp`, `io.hpp` and `ip_helpers.cpp`
+//! (RC_2_1).
 
 use std::collections::BTreeSet;
 

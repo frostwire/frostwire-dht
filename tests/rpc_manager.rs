@@ -1,8 +1,7 @@
 //! Tests for the RPC manager (`rpc_manager.cpp`) and the observer arena
 //! (`observer.hpp`), including the `test_dht.cpp` cases that exercise them
 //! directly: `rpc_reply_ignores_wrong_port`, `invalid_error_msg` and
-//! `rpc_invalid_error_msg` (libtorrent RC_2_1,
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`).
+//! `rpc_invalid_error_msg` (libtorrent RC_2_1).
 
 mod common;
 

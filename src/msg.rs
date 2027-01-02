@@ -2,8 +2,7 @@
 //!
 //! Provenance: `include/libtorrent/kademlia/msg.hpp`,
 //! `src/kademlia/msg.cpp` and the error/response helpers of
-//! `src/kademlia/node.cpp` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
+//! `src/kademlia/node.cpp` (libtorrent RC_2_1), BSD-3-Clause, Copyright
 //! Arvid Norberg and contributors.
 //!
 //! # Messages

@@ -2,9 +2,8 @@
 //! timeouts.
 //!
 //! Ports `include/libtorrent/kademlia/rpc_manager.hpp` and
-//! `src/kademlia/rpc_manager.cpp` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause, Copyright
-//! Arvid Norberg, Steven Siloti, Thomas Yuan, Alden Torres).
+//! `src/kademlia/rpc_manager.cpp` (libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Arvid Norberg, Steven Siloti, Thomas Yuan, Alden Torres).
 //!
 //! # How a request lives
 //!
@@ -33,8 +32,8 @@
 //!   caller does, after the observer has handled the reply, which is the
 //!   order libtorrent runs them in. See [`Incoming::Reply`].
 //! * Log lines (`m_log->log(...)`) are not ported.
-//! * `~rpc_manager`'s abort of every outstanding observer is not ported:
-//!   dropping the node drops the arena.
+//! * [`Traversals::shutdown`](crate::traversal::Traversals::shutdown) aborts
+//!   all outstanding requests, as libtorrent's `~rpc_manager` does.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;

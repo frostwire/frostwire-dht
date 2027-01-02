@@ -1,6 +1,5 @@
 //! A node under test: what libtorrent's `dht_test_setup` and
-//! `send_dht_request` wire together for `test_dht.cpp` (libtorrent RC_2_1,
-//! commit `86d573f2631b0162d3cca5e257217eaf530fdcba`).
+//! `send_dht_request` wire together for `test_dht.cpp` (libtorrent RC_2_1).
 //!
 //! [`Fixture`] owns one [`Node`], a [`MockSocket`], a storage, an event
 //! queue, a seeded RNG and a hand-moved clock. [`Fixture::request`] builds a

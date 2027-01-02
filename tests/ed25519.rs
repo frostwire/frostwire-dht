@@ -1,7 +1,7 @@
 //! Tests for `ed25519`: the cases of libtorrent `test/test_ed25519.cpp`
-//! (RC_2_1, `86d573f2631b0162d3cca5e257217eaf530fdcba`) and differential
-//! checks against `ed25519-dalek`, which stands in for "another
-//! implementation" (libtorrent itself cannot be called from here).
+//! (RC_2_1) and differential checks against `ed25519-dalek`, which stands
+//! in for "another implementation" (libtorrent itself cannot be called from
+//! here).
 
 use frostwire_dht::ed25519::{
     add_scalar_public, add_scalar_secret, create_keypair, create_seed, key_exchange, sign, verify,

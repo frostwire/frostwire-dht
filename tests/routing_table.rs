@@ -1,7 +1,6 @@
 //! Tests for `routing_table`, ported from the routing-table cases of
-//! libtorrent `test/test_dht.cpp` (RC_2_1,
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
-//! Arvid Norberg and contributors, plus tests of the behaviour of
+//! libtorrent `test/test_dht.cpp` (RC_2_1), BSD-3-Clause, Copyright Arvid
+//! Norberg and contributors, plus tests of the behaviour of
 //! `routing_table.cpp` that no libtorrent test covers and regression tests.
 
 use std::collections::BTreeSet;

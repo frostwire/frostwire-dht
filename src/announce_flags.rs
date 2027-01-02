@@ -1,8 +1,8 @@
 //! Flags of an `announce_peer`: seed, implied port, SSL.
 //!
 //! Provenance: `include/libtorrent/kademlia/announce_flags.hpp` of
-//! libtorrent RC_2_1 (commit `86d573f2631b0162d3cca5e257217eaf530fdcba`),
-//! BSD-3-Clause, Copyright Arvid Norberg and contributors.
+//! libtorrent RC_2_1, BSD-3-Clause, Copyright Arvid Norberg and
+//! contributors.
 //!
 //! libtorrent models these as `flags::bitfield_flag<std::uint8_t, ...>`
 //! constants in the `announce` namespace (`announce::seed`,

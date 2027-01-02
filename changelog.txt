@@ -20,6 +20,8 @@ Unreleased
   - fix(traversal): zero or negative search_branching now queries one node at
     a time instead of skipping the lookup. Values above 127 count as 127.
 
+  - docs: the crate docs name the libtorrent commit this port matches.
+
 0.3.0 (2026-12-30)
 
   - security(dht): Internet nodes can no longer send us local node or peer

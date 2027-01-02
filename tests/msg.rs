@@ -1,6 +1,5 @@
 //! Tests for `msg`: the verifier ported from `TEST_CASE(verify_message)` of
-//! libtorrent `test/test_dht.cpp` (RC_2_1,
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), and the typed wire tokens.
+//! libtorrent `test/test_dht.cpp` (RC_2_1), and the typed wire tokens.
 
 use frostwire_dht::bencode::{decode, NodeKind};
 use frostwire_dht::msg::{

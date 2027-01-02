@@ -1,9 +1,8 @@
 //! Tests for the BEP 44 traversals: `get_item`, `put_data` and the put
 //! entry points, ported from `test_dht.cpp` (`mutable_get_*`,
 //! `immutable_get`, `immutable_put`, `mutable_put`, `traversal_done`;
-//! libtorrent RC_2_1, `86d573f2631b0162d3cca5e257217eaf530fdcba`) plus tests
-//! of the item-specific rules: signature checks, sequence numbers, the
-//! authoritative callback.
+//! libtorrent RC_2_1) plus tests of the item-specific rules: signature
+//! checks, sequence numbers, the authoritative callback.
 
 mod common;
 

@@ -1,8 +1,7 @@
 //! The BEP 33 bloom filter used for scrape.
 //!
 //! Provenance: `include/libtorrent/aux_/bloom_filter.hpp` and
-//! `src/bloom_filter.cpp` of libtorrent RC_2_1 (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
+//! `src/bloom_filter.cpp` of libtorrent RC_2_1, BSD-3-Clause, Copyright
 //! Arvid Norberg and contributors. (In libtorrent the header is under
 //! `aux_/`, not `kademlia/`; the work-package table calls it
 //! `bloom_filter.hpp`.)

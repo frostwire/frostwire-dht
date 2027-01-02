@@ -2,8 +2,8 @@
 //!
 //! Ports `include/libtorrent/kademlia/observer.hpp` and the `observer`
 //! members defined in `src/kademlia/rpc_manager.cpp` (libtorrent RC_2_1,
-//! commit `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause,
-//! Copyright Arvid Norberg, Steven Siloti, Thomas Yuan, Alden Torres).
+//! BSD-3-Clause, Copyright Arvid Norberg, Steven Siloti, Thomas Yuan, Alden
+//! Torres).
 //!
 //! # From `shared_ptr<observer>` to an arena
 //!

@@ -1,7 +1,7 @@
 //! Tests for `item`: the `signing_test1`, `signing_test2`, `signing_test3`
 //! and `signing_oversized_salt` cases of libtorrent `test/test_dht.cpp`
-//! (RC_2_1, `86d573f2631b0162d3cca5e257217eaf530fdcba`), plus coverage of
-//! the signing payload, `Item` and the bounds this port tightens.
+//! (RC_2_1), plus coverage of the signing payload, `Item` and the bounds
+//! this port tightens.
 
 use frostwire_dht::bencode::{decode, Entry};
 use frostwire_dht::item::{

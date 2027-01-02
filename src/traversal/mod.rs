@@ -2,11 +2,11 @@
 //! arena that runs them.
 //!
 //! Ports the `traversal_algorithm` class hierarchy of libtorrent RC_2_1
-//! (`src/kademlia/traversal_algorithm.cpp`, `find_data.cpp`, `get_peers.cpp`,
-//! `get_item.cpp`, `put_data.cpp`, `sample_infohashes.cpp`, `refresh.cpp`
-//! and `include/libtorrent/kademlia/direct_request.hpp`; commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause, Copyright Arvid
-//! Norberg, Steven Siloti, Alden Torres).
+//! (`src/kademlia/traversal_algorithm.cpp`, `find_data.cpp`,
+//! `get_peers.cpp`, `get_item.cpp`, `put_data.cpp`,
+//! `sample_infohashes.cpp`, `refresh.cpp` and
+//! `include/libtorrent/kademlia/direct_request.hpp`; BSD-3-Clause,
+//! Copyright Arvid Norberg, Steven Siloti, Alden Torres).
 //!
 //! # Running traversals
 //!

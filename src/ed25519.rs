@@ -2,10 +2,9 @@
 //!
 //! Provenance: `include/libtorrent/kademlia/ed25519.hpp`,
 //! `src/kademlia/ed25519.cpp` and `src/ed25519/{keypair,sign,verify,
-//! add_scalar,key_exchange}.cpp` of libtorrent RC_2_1 (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
-//! Arvid Norberg, Alden Torres and contributors (the C code is orlp's
-//! `ed25519`, itself derived from SUPERCOP ref10).
+//! add_scalar,key_exchange}.cpp` of libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Arvid Norberg, Alden Torres and contributors (the C code is
+//! orlp's `ed25519`, itself derived from SUPERCOP ref10).
 //!
 //! # Key format
 //!

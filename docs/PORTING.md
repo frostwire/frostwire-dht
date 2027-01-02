@@ -1,8 +1,9 @@
 # Porting plan and status
 
 Source of truth: libtorrent `RC_2_1`, synced to commit
-`5a3b1433d5201c06b03593309858d35d9356a847`, BSD-3-Clause. Every
-module's rustdoc repeats the file(s) it ports. Architecture and rationale:
+`5a3b1433d5201c06b03593309858d35d9356a847`, BSD-3-Clause. Each module
+names the libtorrent files it ports. The [crate docs](../src/lib.rs)
+identify the synced commit. Architecture and rationale:
 [ARCHITECTURE.md](ARCHITECTURE.md). Machine-checked 100% parity ledger
 (files, `TORRENT_TEST` cases, and fuzz targets): [PARITY.md](PARITY.md).
 Status values: `done` (implemented, documented, tested), `todo`, `n/a` (no
@@ -115,7 +116,8 @@ pub fn mostly_verified_nodes(bucket: &[NodeEntry]) -> bool;
 pub fn compare_ip_cidr(lhs: IpAddr, rhs: IpAddr) -> bool;
 pub fn all_in_same_bucket(b: &[NodeEntry], id: &NodeId, bucket_index: usize) -> bool;
 pub fn replace_node_impl(e: &NodeEntry, b: &mut [NodeEntry], ips: &mut IpSet, bucket_index: usize,
-                         bucket_size_limit: usize, last_bucket: bool) -> AddNodeStatus;
+                         bucket_size_limit: usize, last_bucket: bool,
+                         prefer_verified_node_ids: bool) -> AddNodeStatus;
 ```
 
 Unlike libtorrent RC_2_1, which limits peers per IPv6 `/56` only,

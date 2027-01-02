@@ -2,8 +2,7 @@
 //!
 //! Provenance: `dht_tracker::has_quota` and the `m_send_quota` /
 //! `m_last_tick` members of `src/kademlia/dht_tracker.cpp` (libtorrent
-//! RC_2_1, commit `86d573f2631b0162d3cca5e257217eaf530fdcba`),
-//! BSD-3-Clause, Copyright Arvid Norberg and contributors.
+//! RC_2_1), BSD-3-Clause, Copyright Arvid Norberg and contributors.
 //!
 //! # Why a quota
 //!

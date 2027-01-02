@@ -1,8 +1,7 @@
 //! BEP 44 items: targets, signing payloads and verification.
 //!
 //! Provenance: `include/libtorrent/kademlia/item.hpp` and
-//! `src/kademlia/item.cpp` of libtorrent RC_2_1 (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
+//! `src/kademlia/item.cpp` of libtorrent RC_2_1, BSD-3-Clause, Copyright
 //! Arvid Norberg, Steven Siloti, Alden Torres and contributors.
 //!
 //! BEP 44 stores two kinds of items in the DHT. An *immutable* item is

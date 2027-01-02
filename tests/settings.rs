@@ -1,6 +1,5 @@
 //! Tests for `settings`: libtorrent's defaults and the persisted subset
-//! (`read_dht_settings` / `save_dht_settings`, RC_2_1,
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`).
+//! (`read_dht_settings` / `save_dht_settings`, RC_2_1).
 
 use frostwire_dht::bencode::decode;
 use frostwire_dht::settings::{read_dht_settings, save_dht_settings, DhtSettings};

@@ -1,9 +1,8 @@
 //! The owner of one node per address family: sockets, timers, the upload
 //! quota, flood protection and the public API.
 //!
-//! Ports libtorrent RC_2_1 `include/libtorrent/kademlia/dht_tracker.hpp` and
-//! `src/kademlia/dht_tracker.cpp` (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause, Copyright Arvid
+//! Ports libtorrent RC_2_1 `include/libtorrent/kademlia/dht_tracker.hpp`
+//! and `src/kademlia/dht_tracker.cpp` (BSD-3-Clause, Copyright Arvid
 //! Norberg and contributors).
 //!
 //! # What [`Dht`] is

@@ -3,10 +3,9 @@
 //!
 //! Ports the `get_immutable_item_ctx`, `get_mutable_item_ctx` and
 //! `put_item_ctx` structs and their callbacks in
-//! `src/kademlia/dht_tracker.cpp` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause, Copyright Arvid
-//! Norberg and contributors), extended so that every operation has its own
-//! [`OpId`].
+//! `src/kademlia/dht_tracker.cpp` (libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Arvid Norberg and contributors), extended so that every
+//! operation has its own [`OpId`].
 //!
 //! # Operations without a libtorrent counterpart
 //!

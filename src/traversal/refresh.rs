@@ -3,9 +3,8 @@
 //!
 //! Ports `include/libtorrent/kademlia/refresh.hpp`,
 //! `src/kademlia/refresh.cpp` (class `bootstrap`) and `node::bootstrap` /
-//! the self-refresh in `node::tick` (libtorrent RC_2_1, commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`, BSD-3-Clause, Copyright Arvid
-//! Norberg and Alden Torres).
+//! the self-refresh in `node::tick` (libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Arvid Norberg and Alden Torres).
 //!
 //! A bootstrap is a `get_peers` lookup ([`Flavour::Bootstrap`]) for our own
 //! node ID with its last bytes randomised (`make_id_secret`), so that the

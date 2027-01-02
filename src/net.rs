@@ -2,9 +2,8 @@
 //!
 //! Provenance: `include/libtorrent/aux_/socket_io.hpp`,
 //! `src/ip_helpers.cpp`, `include/libtorrent/kademlia/io.hpp` and
-//! `write_nodes_entry` in `src/kademlia/node.cpp` of libtorrent RC_2_1
-//! (commit `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause,
-//! Copyright Arvid Norberg and contributors.
+//! `write_nodes_entry` in `src/kademlia/node.cpp` of libtorrent RC_2_1,
+//! BSD-3-Clause, Copyright Arvid Norberg and contributors.
 //!
 //! The "compact" forms (BEP 5, BEP 32) are: an IPv4 endpoint is 6 bytes
 //! (4 address, 2 big-endian port), an IPv6 endpoint 18; a node is its

@@ -1,9 +1,8 @@
 //! A routing table entry: node ID, endpoint, RTT, fail count, verified flag.
 //!
 //! Provenance: `include/libtorrent/kademlia/node_entry.hpp` and
-//! `src/kademlia/node_entry.cpp` of libtorrent RC_2_1 (commit
-//! `86d573f2631b0162d3cca5e257217eaf530fdcba`), BSD-3-Clause, Copyright
-//! Arvid Norberg, Steven Siloti and Alden Torres.
+//! `src/kademlia/node_entry.cpp` of libtorrent RC_2_1, BSD-3-Clause,
+//! Copyright Arvid Norberg, Steven Siloti and Alden Torres.
 //!
 //! A [`NodeEntry`] is what the [`crate::routing_table::RoutingTable`] stores
 //! for every contact, and what a lookup is handed back when it asks for the
